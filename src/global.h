@@ -8,7 +8,6 @@
 #include <errno.h>
 #include <unistd.h>
 
-#define G_DOMAIN_MAX
 #define G_DIR_MAX    1536
 #define G_PROXY_MAX  (G_DIR_MAX)
 
@@ -34,7 +33,7 @@ struct global {
     bool tor;          /* true specifically for the Tor pool */
     int  proxy_mode;   /* PROXY_NONE / PROXY_TOR / PROXY_CUSTOM / PROXY_ELITE */
     char proxy_list[G_PROXY_MAX]; /* path to user proxy file (PROXY_CUSTOM) */
-    char target[G_DOMAIN_MAX];     /* target host for --scan-url / --scan-site */
+    char target[buf_xlarge];     /* target host for --scan-url / --scan-site */
 };
 
 
