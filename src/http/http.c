@@ -60,7 +60,7 @@ static unsigned long   g_name_seq   = 0;
 /* thread-safe unique name: curl_<rand>_<pid>_<seq>.txt */
 static char *make_filename(void)
 {
-    char buf[128];
+    char buf[buf_small];
     pthread_mutex_lock(&g_name_lock);
     unsigned long seq = ++g_name_seq;
     pthread_mutex_unlock(&g_name_lock);

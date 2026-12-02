@@ -51,7 +51,7 @@ static void dedupe_file(const char *path) {
 
     char **lines = NULL;
     size_t n = 0, cap = 0;
-    char buf[4096];
+    char buf[buf_xxxlarge];
 
     while (fgets(buf, sizeof(buf), fp)) {
         size_t l = strlen(buf);
@@ -106,7 +106,7 @@ static void dedupe_file(const char *path) {
 
 static int is_dir_entry(const char *parent, const char *name) {
     struct stat st;
-    char path[2048];
+    char path[buf_xxlarge];
     if (snprintf(path, sizeof(path), "%s/%s", parent, name) >= (int)sizeof(path))
         return 0;
     return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
@@ -151,16 +151,16 @@ static void *wpscan_thread(void *arg) {
 
     printf("[+] Running wpscan on %s\n", host);
 
-    char outfile[2600];
+    char outfile[buf_xxlarge];
     snprintf(outfile, sizeof(outfile), "%s/wpscan.txt", g.dir);
     /* wpscan output lives beside the host's gobuster results */
 
-    char hostpath[2400];
+    char hostpath[buf_xxlarge];
     snprintf(hostpath, sizeof(hostpath), "%s/%s", g.dir, host);
 
     snprintf(outfile, sizeof(outfile), "%s/wpscan.txt", hostpath);
 
-    char url[2048];
+    char url[buf_xxlarge];
     snprintf(url, sizeof(url), "https://%s", host);
 
     char *wpscan_args[] = {"wpscan", "--url", url, "--output", outfile, NULL};
@@ -252,7 +252,7 @@ static int is_asset_url(const char *url) {
         ".pdf", ".zip", ".gz", ".tar", ".mp4", ".mp3", ".avi", NULL
     };
 
-    char clean[2048];
+    char clean[buf_xxlarge];
     snprintf(clean, sizeof(clean), "%s", url);
 
     char *cut = strpbrk(clean, "?#");
@@ -288,7 +288,7 @@ static int parse_gobuster_line(const char *line, const char *root,
     if (tok == 0 || tok >= 2048)
         return 0;
 
-    char target[2048];
+    char target[buf_xxlarge];
     memcpy(target, line, tok);
     target[tok] = '\0';
 
@@ -308,7 +308,7 @@ static int parse_gobuster_line(const char *line, const char *root,
 void subdomain() {
     printf("[+] Starting subdomain enumeration...\n");
 
-    char subfile[2048];
+    char subfile[buf_xxlarge];
     snprintf(subfile, sizeof(subfile), "%s/subdomains.txt", g.dir);
 
     /* Passive: subfinder – no built-in output; we capture stdout */
@@ -324,7 +324,7 @@ void subdomain() {
     dedupe_file(subfile);
 
     /* Health check: httpx – no built-in output; capture stdout */
-    char live[2048];
+    char live[buf_xxlarge];
     snprintf(live, sizeof(live), "%s/live.txt", g.dir);
     char *hx_args[] = {"httpx", "-silent", "-l", subfile, NULL};
     rc = run_tool_out(hx_args, live, false);
@@ -333,7 +333,7 @@ void subdomain() {
     dedupe_file(live);
 
     /* Takeover checks: subzy – no built-in output (writes to stdout) */
-    char subzy_out[2048], subjack_out[2048];
+    char subzy_out[buf_xxlarge], subjack_out[buf_xxlarge];
     snprintf(subzy_out,  sizeof(subzy_out),  "%s/subzy.txt",    g.dir);
     snprintf(subjack_out, sizeof(subjack_out), "%s/subjack.txt", g.dir);
 
@@ -358,8 +358,8 @@ void subdomain() {
  * every valid discovered path is also written as an absolute URL to
  * gobuster_urls.txt — one URL folder will be created per line. */
 static void gobuster_run(const char *base_url, const char *hostdir) {
-    char rawfile[2600];
-    char urlfile[2600];
+    char rawfile[buf_xxxlarge];
+    char urlfile[buf_xxxlarge];
 
     snprintf(rawfile, sizeof(rawfile), "%s/gobuster.txt",      hostdir);
     snprintf(urlfile, sizeof(urlfile), "%s/gobuster_urls.txt", hostdir);
@@ -395,11 +395,11 @@ static void gobuster_run(const char *base_url, const char *hostdir) {
         return;
     }
 
-    char root[1024];
+    char root[buf_xlarge];
     url_root(base_url, root, sizeof(root));
 
-    char line[4096];
-    char url[2048];
+    char line[buf_xxxlarge];
+    char url[buf_xxlarge];
     int  n = 0;
 
     while (fgets(line, sizeof(line), in)) {
@@ -453,13 +453,13 @@ static void scan_one_host(const char *base_url, const char *hostdir)
 
     /* 2. The homepage itself is a valid URL — give it its own folder. */
     printf("[*] Creating directory for %s\n", base_url);
-    char rootdir[2600];
+    char rootdir[buf_xxxlarge];
     snprintf(rootdir, sizeof(rootdir), "%s/root", hostdir);
     scan_url(base_url, rootdir);
 
     /* 3. Loop: every gobuster URL gets its own folder + scan results. */
     printf("[*] scanning gobuster URLs for %s\n", base_url);
-    char urls_path[2600];
+    char urls_path[buf_xxxlarge];
     snprintf(urls_path, sizeof(urls_path), "%s/gobuster_urls.txt", hostdir);
 
     FILE *fp = fopen(urls_path, "r");
@@ -468,10 +468,10 @@ static void scan_one_host(const char *base_url, const char *hostdir)
         return;
     }
 
-    char root[1024];
+    char root[buf_xlarge];
     url_root(base_url, root, sizeof(root));
 
-    char line[4096];
+    char line[buf_xxxlarge];
     int  idx = 0, total = 0;
 
     while (fgets(line, sizeof(line), fp)) {
@@ -498,8 +498,8 @@ static void scan_one_host(const char *base_url, const char *hostdir)
             break;
         }
 
-        char slug[128];
-        char urldir[2800];
+        char slug[buf_small];
+        char urldir[buf_xxxlarge];
 
         url_slug(line, root, slug, sizeof(slug));
         snprintf(urldir, sizeof(urldir), "%s/%s", hostdir, slug);
@@ -533,7 +533,7 @@ void scanning(char *target_url)
     }
 
     /* --full-scan / --scan-site: one folder per live host. */
-    char live[1600];
+    char live[buf_xxlarge];
     snprintf(live, sizeof(live), "%s/live.txt", g.dir);
 
     FILE *fp = fopen(live, "r");
@@ -543,7 +543,7 @@ void scanning(char *target_url)
         return;
     }
 
-    char line[4096];
+    char line[buf_xxxlarge];
 
     while (fgets(line, sizeof(line), fp)) {
         size_t l = strlen(line);
@@ -552,10 +552,10 @@ void scanning(char *target_url)
         if (l == 0)
             continue;
 
-        char host[512];
+        char host[buf_large];
         url_to_host(line, host, sizeof(host));
         
-        if (!g.full){
+        if (!g.fast){
             if (strncmp(host, "dev", 3) != 0 ||
                 strncmp(host, "staging", 7) != 0 ||
                 strncmp(host, "api", 3) != 0 ||
@@ -585,7 +585,7 @@ void scanning(char *target_url)
         }
 
         /* probe https, fall back to http */
-        char base_url[2048];
+        char base_url[buf_xxlarge];
         snprintf(base_url, sizeof(base_url), "https://%s", host);
 
         request root_req = {0};
@@ -596,7 +596,7 @@ void scanning(char *target_url)
                 continue;
             }
         }
-        if (!g.full){
+        if (!g.fast){
             int is_api = check_api(&root_req, host, g.domain);
             request_free(&root_req);
             printf("[*] %s is %s an API endpoint\n", base_url, is_api == 1 ? "" : "not");
@@ -629,8 +629,8 @@ void scanning(char *target_url)
 /* Writes <dir>/vuln.txt summarizing the tool outputs in that directory.
  * Returns the finding count (or -1 if the dir has nothing to analyze). */
 static int analyze_dir(const char *dirpath) {
-    char nuclei[2048], gobuster[2048], xss[2048], glassworm[2048];
-    char headers[2048], wpscan[2048], vuln[2048];
+    char nuclei[buf_xxlarge], gobuster[buf_xxlarge], xss[buf_xxlarge], glassworm[buf_xxlarge];
+    char headers[buf_xxlarge], wpscan[buf_xxlarge], vuln[buf_xxlarge];
 
     snprintf(nuclei,    sizeof(nuclei),    "%s/nuclei.txt",    dirpath);
     snprintf(gobuster,  sizeof(gobuster),  "%s/gobuster.txt",  dirpath);
@@ -656,7 +656,7 @@ static int analyze_dir(const char *dirpath) {
         return -1;
 
     int  findings = 0;
-    char line[4096];
+    char line[buf_xxxlarge];
     FILE *fp;
 
     fp = fopen(nuclei, "r");
@@ -822,7 +822,7 @@ int run(char *url) {
 
     scanning(url);
 
-    char live[1600];
+    char live[buf_xxlarge];
     snprintf(live, sizeof(live), "%s/live.txt", g.dir);
     struct stat lst;
     if (stat(live, &lst) == 0)
@@ -830,7 +830,7 @@ int run(char *url) {
 
     int rc = 0;
 
-    pthread_t threads[256];
+    pthread_t threads[buf_medium];
     int thread_count = 0;
 
     DIR *dir = opendir(g.dir);
@@ -846,7 +846,7 @@ int run(char *url) {
         if (!is_result_dir(entry))
             continue;
 
-        char target[512];
+        char target[buf_large];
         snprintf(target, sizeof(target), "https://%s", entry->d_name);
         request r = {0};
         if (!http_send_get(&r, target)) {

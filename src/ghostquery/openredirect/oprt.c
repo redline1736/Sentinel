@@ -14,8 +14,6 @@
  * ============================================================================ */
 
 #define MAX_URL_LEN     32768
-#define MAX_PARAM_LEN   256
-#define MAX_PAYLOAD_LEN 2048
 #define CHROME_PORT     9222
 #define CURL_TIMEOUT 10L
 #define CURL_CONNECT_TIMEOUT 5L
@@ -107,7 +105,7 @@ static int load_payloads(char ***out) {
     char **arr = malloc(sizeof(char *) * cap);
     if (!arr) { fclose(fp); return -1; }
 
-    char line[MAX_PAYLOAD_LEN];
+    char line[buf_xxlarge];
     while (fgets(line, sizeof(line), fp)) {
         strip_nl(line);
         if (line[0] == '\0' || line[0] == '#') continue;
@@ -358,7 +356,7 @@ int openredirect_run(const char *url, char *path) {
     printf("[openredirect] loaded %d payloads from %s\n",
            npayloads, PAYLOAD_FILE);
 
-    char param[MAX_PARAM_LEN];
+    char param[buf_medium];
     char full_url[MAX_URL_LEN];
     int  tested = 0, confirmed = 0;
 

@@ -9,7 +9,7 @@
 void header(const char *base_url, const char *hostdir) {
     if (!base_url || !hostdir) return;
 
-    char outpath[2048];
+    char outpath[buf_xxlarge];
     snprintf(outpath, sizeof(outpath), "%s/headers.txt", hostdir);
 
     request r = {0};
@@ -50,7 +50,7 @@ void header(const char *base_url, const char *hostdir) {
             char *v = colon + 1;
             while (*v == ' ') v++;
 
-            char name[64];
+            char name[buf_xsmall];
             snprintf(name, sizeof(name), "%s", buf);
             for (char *p = name; *p; p++)
                 *p = (char)tolower((unsigned char)*p);

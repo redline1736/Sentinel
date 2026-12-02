@@ -5,8 +5,6 @@
 
 #include "info.h"
 
-#define PATH_SIZE 2048
-#define VALUE_SIZE 512
 
 static int build_path(char *dest, size_t size,
                       const char *directory, const char *filename) {
@@ -35,7 +33,7 @@ int check_api(const request *root, const char *target_url, const char *output) {
     if (!root || !target_url || !output)
         return -1;
 
-    char api_file[PATH_SIZE];
+    char api_file[buf_xxlarge];
 
     if (build_path(api_file, sizeof(api_file), output, "api.txt") != 0) {
         fprintf(stderr, "[recon] API output path too long\n");
@@ -49,7 +47,7 @@ int check_api(const request *root, const char *target_url, const char *output) {
         return -1;
     }
 
-    char val[VALUE_SIZE];
+    char val[buf_large];
     int found = 0;
 
     for (const char **m = api_markers; *m; m++) {
@@ -85,7 +83,7 @@ static int header_rate(const request *r, const char *output) {
     if (!r || !output)
         return -1;
 
-    char info_file[PATH_SIZE];
+    char info_file[buf_xxlarge];
 
     if (build_path(info_file, sizeof(info_file), output, "info.txt") != 0) {
         fprintf(stderr, "[recon] info output path too long\n");
@@ -99,7 +97,7 @@ static int header_rate(const request *r, const char *output) {
         return -1;
     }
 
-    char val[VALUE_SIZE];
+    char val[buf_large];
     int found = 0;
 
     if (http_get_header(r, "X-RateLimit-Limit",

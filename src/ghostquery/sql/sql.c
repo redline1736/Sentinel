@@ -21,9 +21,8 @@
 #define MAX_URL_LEN     32768
 #endif
 
-#ifndef MAX_PARAM_LEN
-#define MAX_PARAM_LEN   256
-#endif
+
+
 
 static int build_param_url(char *dst, size_t dstsz,
                            const char *url, const char *param, const char *value) {
@@ -135,7 +134,7 @@ int sql_run(const char *url, char *path) {
         return 1;
     }
 
-    char param[MAX_PARAM_LEN];
+    char param[buf_medium];
     int  ntargets = 0;
 
     FILE *fp = fopen(param_file, "r");
@@ -170,7 +169,7 @@ int sql_run(const char *url, char *path) {
             return 1;
         }
 
-        char wparam[MAX_PARAM_LEN];
+        char wparam[buf_medium];
         while (fgets(wparam, sizeof(wparam), wf)) {
             size_t l = strlen(wparam);
             while (l && (wparam[l - 1] == '\n' || wparam[l - 1] == '\r'))

@@ -59,7 +59,7 @@ void data_path(const char *rel, char *dst, size_t dstsz) {
     if (!rel || !dst || dstsz == 0) return;
 
     for (int i = 0; bases[i]; i++) {
-        char cand[1024];
+        char cand[buf_xlarge];
         if (snprintf(cand, sizeof(cand), "%s%s", bases[i], rel)
                 >= (int)sizeof(cand))
             continue;

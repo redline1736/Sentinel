@@ -84,7 +84,7 @@ static int json_escape(const char *src, char *dst, size_t dstsz) {
 static int recv_until_id(chrome *c, int id, const char *needle,
                          int max_frames, int per_frame_usleep)
 {
-    char idneedle[32];
+    char idneedle[buf_xxsmall];
     snprintf(idneedle, sizeof(idneedle), "\"id\":%d", id);
 
     for (int i = 0; i < max_frames; i++) {
@@ -142,7 +142,7 @@ int wait_for_port(int port, int timeout_sec) {
 }
 
 int discover_ws_url(chrome *c, int port) {
-    char url[128];
+    char url[buf_small];
     snprintf(url, sizeof(url), "http://127.0.0.1:%d/json", port);
 
     CURL *curl = curl_easy_init();
@@ -231,14 +231,14 @@ static pid_t spawn_chrome(int port, const char *profile) {
         }
         setsid();
 
-        char port_opt[64], udd[640], origins[64];
+        char port_opt[buf_xsmall], udd[buf_xlarge], origins[buf_xsmall];
         snprintf(port_opt, sizeof(port_opt), "--remote-debugging-port=%d", port);
         snprintf(udd,      sizeof(udd),      "--user-data-dir=%s",      profile);
         snprintf(origins,  sizeof(origins),  "--remote-allow-origins=%s", "*");
 
         const char *bins[] = { "chromium", "google-chrome",
                                "chromium-browser", NULL };
-        const char *argv[16];
+        const char *argv[buf_xxsmall];
         int an = 0;
         argv[an++] = bins[0];
         argv[an++] = port_opt;
@@ -287,7 +287,7 @@ int init_chrome(chrome *c, int port) {
     c->port = port;
     c->pid  = -1;
 
-    char profile[128];
+    char profile[buf_small];
     snprintf(profile, sizeof(profile), "/tmp/remote-profile-%d", port);
 
     rm_profile_dir(profile);
@@ -374,7 +374,7 @@ int init_chrome(chrome *c, int port) {
         return -1;
     }
 
-    char instr[4096];
+    char instr[buf_xxxlarge];
     int n = snprintf(instr, sizeof(instr),
         "{\"id\":3,\"method\":\"Page.addScriptToEvaluateOnNewDocument\","
         "\"params\":{\"source\":\"%s\"}}",
@@ -465,7 +465,7 @@ int send_cdp(chrome *c, const char *method, const char *params, int id) {
  * ============================================================================ */
 
 int simulate_mouse_move(chrome *c, int x, int y) {
-    char params[256];
+    char params[buf_medium];
     snprintf(params, sizeof(params),
         "{\"type\":\"mouseMoved\",\"x\":%d,\"y\":%d,"
         "\"button\":\"none\",\"modifiers\":0,\"pointerType\":\"mouse\"}",
@@ -474,7 +474,7 @@ int simulate_mouse_move(chrome *c, int x, int y) {
 }
 
 int simulate_click(chrome *c, int x, int y) {
-    char press[256], release[256];
+    char press[buf_medium], release[buf_medium];
     snprintf(press, sizeof(press),
         "{\"type\":\"mousePressed\",\"x\":%d,\"y\":%d,"
         "\"button\":\"left\",\"clickCount\":1,\"modifiers\":0,"

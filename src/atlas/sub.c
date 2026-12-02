@@ -17,8 +17,6 @@
 /* Tunables                                                            */
 /* ------------------------------------------------------------------ */
 #define BODY_MAX         (1024 * 1024)   /* 1 MiB */
-#define CNAME_MAX        512
-#define MAX_FP           256
 #define HTTP_TIMEOUT     10L
 #define CONNECT_TIMEOUT  5L
 #define USER_AGENT       "Mozilla/5.0 (compatible; Sentinel-takeover/1.0)"
@@ -27,12 +25,12 @@
 /* Fingerprint table                                                   */
 /* ------------------------------------------------------------------ */
 typedef struct {
-    char provider[128];
-    char cname[256];
-    char fingerprint[256];
+    char provider[buf_small];
+    char cname[buf_medium];
+    char fingerprint[buf_medium];
 } fp_t;
 
-static fp_t g_fps[MAX_FP];
+static fp_t g_fps[buf_medium];
 static int  g_fp_count = 0;
 
 /* ------------------------------------------------------------------ */
@@ -110,7 +108,7 @@ static int load_driver(const char *file) {
         return -1;
     }
 
-    char line[1024];
+    char line[buf_xlarge];
     int  lineno = 0;
 
     while (fgets(line, sizeof(line), fp)) {
@@ -128,9 +126,9 @@ static int load_driver(const char *file) {
                     lineno, line);
             continue;
         }
-        if (g_fp_count >= MAX_FP) {
+        if (g_fp_count >= buf_medium) {
             fprintf(stderr, "[!] Driver table full (%d entries), stopping\n",
-                    MAX_FP);
+                    buf_medium);
             break;
         }
 
@@ -161,11 +159,11 @@ static int get_cname_chain(const char *domain, char *out, size_t outsz) {
     int found = 0;
 
     /* 1. dig +short CNAME (primary — this is what subzy uses) */
-    char cmd[1024];
+    char cmd[buf_xlarge];
     snprintf(cmd, sizeof(cmd), "dig +short CNAME %s 2>/dev/null", domain);
     FILE *fp = popen(cmd, "r");
     if (fp) {
-        char line[256];
+        char line[buf_medium];
         while (fgets(line, sizeof(line), fp)) {
             rstrip(line);
             if (line[0] == '\0') continue;
@@ -256,7 +254,7 @@ static long http_get_sub(const char *url, body_t *body) {
  * first (see its `--https No` default).                          */
 static long fetch_both(const char *host, body_t *body,
                        char *used_scheme, size_t ss) {
-    char url[600];
+    char url[buf_xlarge];
     long code;
 
     if (used_scheme && ss) used_scheme[0] = '\0';
@@ -290,7 +288,7 @@ static int check_host(const char *host,
     detail_out[0]   = '\0';
     *http_code_out  = 0;
 
-    char cname[CNAME_MAX] = {0};
+    char cname[buf_large] = {0};
     int  has_cname = get_cname_chain(host, cname, sizeof(cname));
 
     body_t body;
@@ -343,7 +341,7 @@ static int check_host(const char *host,
 /* Public entry point                                                  */
 /* ------------------------------------------------------------------ */
 int atlas(char *hosts_file, char *hostdir) {
-    char out_file[512];
+    char out_file[buf_large];
     snprintf(out_file, sizeof(out_file), "%s/atlas.txt", hostdir);
 
     const char driver_file[] = "/usr/share/sentinel/atlas/sig.txt";
@@ -378,7 +376,7 @@ int atlas(char *hosts_file, char *hostdir) {
         return 1;
     }
 
-    char   line[512];
+    char   line[buf_large];
     int    total = 0, vuln = 0;
     time_t start = time(NULL);
 
@@ -399,8 +397,8 @@ int atlas(char *hosts_file, char *hostdir) {
         total++;
         printf("[*] Checking %s\n", host);
 
-        char provider[128] = {0};
-        char detail[512]   = {0};
+        char provider[buf_small] = {0};
+        char detail[buf_large]   = {0};
         long http_code     = 0;
 
         int is_vuln = check_host(host, provider, sizeof(provider),

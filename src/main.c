@@ -22,14 +22,15 @@
 
 static void print_usage(const char *prog) {
     printf("Usage:\n");
-    printf("  %s <outdir> --scan-url  <url>    [flags]\n", prog);
-    printf("  %s <outdir> --scan-site <url>    [flags]\n", prog);
-    printf("  %s <outdir> --xss-only  <url>    [flags]\n", prog);
-    printf("  %s <outdir> -sub        <domain> [flags]\n", prog);
-    printf("  %s <outdir> --full-scan <domain> [flags]\n", prog);
-    printf("  %s <outdir> --fast-scan <domain> [flags]\n", prog);
-    printf("  %s <outdir> --url       <target_url>\n", prog);
-    printf("  %s <outdir> --gobuster  <gobuster_dir>\n", prog);
+    printf("  %s <outdir> --scan-url  <url>    [flags]   full pipeline on one URL\n", prog);
+    printf("  %s <outdir> --scan-site <url>    [flags]   site-wide scan from one URL\n", prog);
+    printf("  %s <outdir> --xss-only  <url>    [flags]   XSS analysis only\n", prog);
+    printf("  %s <outdir> --csrf-only <url>    [flags]   CSRF token check only\n", prog);
+    printf("  %s <outdir> --xxe-only  <url>    [flags]   XXE analysis only\n", prog);
+    printf("  %s <outdir> -sub        <domain> [flags]   subdomain enumeration only\n", prog);
+    printf("  %s <outdir> --full-scan <domain> [flags]   full pipeline on a domain\n", prog);
+    printf("  %s <outdir> --url       <target_url>        alias of --scan-url\n", prog);
+    printf("  %s <outdir> --gobuster  <gobuster_dir>      (planned; not wired yet)\n", prog);
     printf("\n");
     printf("  With a full <outdir> <mode> <arg> invocation the built-in SDL3\n");
     printf("  GUI starts, prefilled with outdir, target and scan type, and\n");
@@ -41,17 +42,26 @@ static void print_usage(const char *prog) {
     printf("  proxy flags (default: direct, no proxy):\n");
     printf("        --tor           route through a pool of local Tor SOCKS5 instances\n");
     printf("        --elite         use live ProxyScrape 'elite' public proxies\n");
+    printf("        --fast-scan     skip some steps in the pipeline speeds up the scan process\n");
     printf("        --proxy <file>  use a custom list of [proto://]host:port proxies\n");
     printf("        --no-proxy      force direct connections (default)\n");
+    printf("        (proxy flags apply to -sub and the standalone --xss-only/\n");
+    printf("         --csrf-only/--xxe-only modes; pipeline modes honor them\n");
+    printf("         via the scan engine's HTTP wrapper)\n");
     printf("  other flags:\n");
     printf("        --xss-no        disable XSS scanning\n");
     printf("        --deepblue      run DeepBlue exploit phase after scan\n");
+    printf("        --fast-scan     (as a flag) reduce pipeline to fast site scan\n");
     printf("        --no-ui         headless: do not open the GUI, just scan and exit\n");
     printf("\n");
     printf("Examples:\n");
     printf("  %s output -sub example.com --tor\n", prog);
     printf("  %s output --scan-url https://example.com/login.php?u=1 --tor\n", prog);
+    printf("  %s output --scan-site https://example.com/ --no-ui\n", prog);
+    printf("  %s output --fast-scan example.com --tor\n", prog);
     printf("  %s output --xss-only https://example.com/login.php?u=1 --no-ui\n", prog);
+    printf("  %s output --csrf-only https://example.com/login\n", prog);
+    printf("  %s output --xxe-only https://example.com/api/xml\n", prog);
     printf("  %s output --url https://example.com/graphql\n", prog);
     printf("  %s output --gobuster ~/gobuster/\n", prog);
 }
@@ -145,8 +155,7 @@ static int is_url_mode(const char *mode) {
 
 static int is_domain_mode(const char *mode) {
     return (strcmp(mode, "-sub")        == 0) ||
-           (strcmp(mode, "--full-scan") == 0) ||
-           (strcmp(mode, "--fast-scan") == 0);
+           (strcmp(mode, "--full-scan") == 0);
 }
 
 static int is_known_mode(const char *mode) {
@@ -170,6 +179,7 @@ static int run_headless(int argc, char *argv[], const char *mode) {
     g.xss          = true;
     g.deepblue     = false;
     g.full         = true;
+    g.fast         = false;
     g.urlscan      = false;
     g.proxy        = false;
     g.tor          = false;
@@ -250,8 +260,7 @@ static int run_headless(int argc, char *argv[], const char *mode) {
             g.tor          = false;
             g.proxy_list[0]= '\0';
         } else if (strcmp(argv[i], "--fast-scan") == 0) {
-            g.sitescan = true;
-            g.full     = false;
+            g.fast     = true;
         } else {
             fprintf(stderr, "[-] Unknown flag: %s\n", argv[i]);
             return 1;

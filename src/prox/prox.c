@@ -40,7 +40,7 @@
 /* ---------------- pool state ---------------- */
 
 typedef struct {
-    char  uri[320];   /* canonical URI: socks5h://127.0.0.1:9050, http://h:p, ... */
+    char  uri[buf_large];   /* canonical URI: socks5h://127.0.0.1:9050, http://h:p, ... */
     pid_t pid;        /* Tor child pid (0 = external proxy, no child) */
     bool  ready;
     bool  burned;
@@ -76,9 +76,9 @@ static void ensure_conf_dirs(void) {
 static bool parse_proxy_line(const char *line, char *out, size_t outsz) {
     const char *p = line;
     char scheme[16] = "socks5";
-    char host[256] = "";
+    char host[buf_medium] = "";
     char port[8] = "";
-    char buf[320];
+    char buf[buf_large];
 
     while (isspace((unsigned char)*p))
         p++;
@@ -170,7 +170,7 @@ static bool proxy_probe(const char *uri) {
 static int tor_spawn_one(int idx) {
     int port = SOCKS_BASE_PORT + idx;
 
-    char conf[512], data[512], logf[512];
+    char conf[buf_large], data[buf_large], logf[buf_large];
     snprintf(conf, sizeof(conf), "%s/tor_%d.conf", CONF_DIR, port);
     snprintf(data, sizeof(data), "%s/data_%d", CONF_DIR, port);
     snprintf(logf, sizeof(logf), "%s/tor_%d.log", CONF_DIR, port);
@@ -390,9 +390,9 @@ static int load_external_list(const char *list_path, const char *display) {
         return -1;
     }
 
-    char lines[MAX_LIST_LINES][320];
+    char lines[MAX_LIST_LINES][buf_large];
     int n = 0;
-    char buf[512];
+    char buf[buf_large];
     while (n < MAX_LIST_LINES && fgets(buf, sizeof(buf), fp)) {
         char uri[320];
         if (parse_proxy_line(buf, uri, sizeof(uri)))
@@ -568,7 +568,7 @@ void start_proxies(void) {
 /* ---------------- current proxy access ---------------- */
 
 const char *proxy_get_socks(void) {
-    static __thread char buf[512];
+    static __thread char buf[buf_large];
 
     lock_acquire();
     if (pool_mode == PROXY_NONE || pool_count == 0) {
@@ -651,7 +651,7 @@ int burn_rotate(void) {
 
 typedef struct {
     char type[16];
-    char host[256];
+    char host[buf_medium];
     char port[8];
 } px_uri;
 
@@ -850,8 +850,8 @@ static int run_tool_impl(char *const argv[], const char *out_path, bool append)
     }
 
     /* Build the exec argv: [proxychains4 -f <conf>, tool, args...] */
-    char conf_path[512] = {0};
-    char *exec_argv[512];
+    char conf_path[buf_large] = {0};
+    char *exec_argv[buf_large];
     int n = 0;
 
     if (proxied) {

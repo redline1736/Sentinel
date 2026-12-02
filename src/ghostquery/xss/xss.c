@@ -18,7 +18,6 @@
 #include "../../global.h"
 
 #define MAX_URL_LEN     32768
-#define MAX_PARAM_LEN   256
 #define MAX_PAYLOAD_LEN 32768
 #define CURL_TIMEOUT         10L
 #define CURL_CONNECT_TIMEOUT 5L
@@ -26,8 +25,6 @@
 /* One thread, one chrome port. */
 #define CHROME_PORT 9222
 
-/* Size of the request.filename mirror path we allocate. */
-#define GQ_FILENAME_SZ     128
 
 /* ============================================================================
  * Safe Path Utilities
@@ -181,7 +178,7 @@ static int gq_http_send(request *r, const char *url) {
     CURL       *curl;
     CURLcode    result;
     FILE       *fp;
-    char        filename[GQ_FILENAME_SZ];
+    char        filename[buf_small];
     const char *proxy = NULL;
     long        http_code = 0;
 
@@ -193,7 +190,7 @@ static int gq_http_send(request *r, const char *url) {
     r->code = -1;
 
     if (!r->filename) {
-        r->filename = malloc(GQ_FILENAME_SZ);
+        r->filename = malloc(buf_small);
         if (!r->filename) {
             fprintf(stderr, "gq_http_send: out of memory\n");
             return 0;
@@ -215,7 +212,7 @@ static int gq_http_send(request *r, const char *url) {
     fp = safe_fopen_exclusive(filename, "wb");
     if (!fp) { perror("gq_http_send: fopen"); return 0; }
 
-    snprintf(r->filename, GQ_FILENAME_SZ, "%s", filename);
+    snprintf(r->filename, buf_small, "%s", filename);
 
     curl = curl_easy_init();
     if (!curl) {
@@ -328,8 +325,8 @@ int find_param_reflecting(char *url, char *path) {
     request *r;
     FILE *fptr;
 
-    char param_file[512];
-    char output_file[4096];
+    char param_file[buf_large];
+    char output_file[buf_xxxlarge];
     const char *output_dir = "ghostquery/xss";
 
     data_path("ghostquery/params.txt", param_file, sizeof(param_file));
@@ -436,8 +433,8 @@ static void xss_scan(const char *tag, char *url, char *path,
 {
     if (!url || !path) { fprintf(stderr, "[%s] invalid args\n", tag); return; }
 
-    char param_file[4096];
-    char out_path[4096];
+    char param_file[buf_xxxlarge];
+    char out_path[buf_xxxlarge];
 
     snprintf(param_file, sizeof(param_file), "%s/valid_params.txt", path);
     snprintf(out_path,   sizeof(out_path),   "%s/%s", path, out_file_name);
@@ -558,10 +555,10 @@ cleanup_escaped:
 }
 
 void xss_custom(char *url, char *path) {
-    char wordlist[512];
-    char cand[512];
+    char wordlist[buf_large];
+    char cand[buf_large];
 
-    if (!g.full){
+    if (!g.fast){
         data_path("ghostquery/xss/custom.txt", cand, sizeof(cand));
     } else {
         data_path("ghostquery/xss/new.txt", cand, sizeof(cand));
@@ -579,7 +576,7 @@ void xss_custom(char *url, char *path) {
  * ============================================================================ */
 
 static void mirror_xss_findings(const char *path, const char *report_dir) {
-    char src[4096], dst[4096];
+    char src[buf_xxxlarge], dst[buf_xxxlarge];
 
     snprintf(src, sizeof(src), "%s/xss.txt", path);
     snprintf(dst, sizeof(dst), "%s/xss.txt", report_dir);
@@ -591,7 +588,7 @@ static void mirror_xss_findings(const char *path, const char *report_dir) {
     FILE *out = fopen(dst, "a");
     if (!out) { fclose(in); return; }
 
-    char buf[4096];
+    char buf[buf_xxxlarge];
     while (fgets(buf, sizeof(buf), in))
         fputs(buf, out);
 
@@ -634,11 +631,11 @@ int nuclei_run(char *url, char *path) {
         return 1;
     }
 
-    char param_file[4096];
-    char targets_path[4096];
-    char nuclei_out[4096];
-    char nuclei_merged[4096];
-    char fallback_wl[512];
+    char param_file[buf_xxxlarge];
+    char targets_path[buf_xxxlarge];
+    char nuclei_out[buf_xxxlarge];
+    char nuclei_merged[buf_xxxlarge];
+    char fallback_wl[buf_large];
 
     if (snprintf(param_file, sizeof(param_file),
                  "%s/valid_params.txt", path) >= (int)sizeof(param_file) ||
@@ -655,7 +652,7 @@ int nuclei_run(char *url, char *path) {
     FILE *tl = fopen(targets_path, "w");
     if (!tl) { fprintf(stderr, "[nuclei_run] cannot write %s\n", targets_path); return 1; }
 
-    char param[MAX_PARAM_LEN];
+    char param[buf_medium];
     int  ntargets = 0;
 
     FILE *fp = fopen(param_file, "r");
@@ -686,7 +683,7 @@ int nuclei_run(char *url, char *path) {
             return 1;
         }
 
-        char wparam[MAX_PARAM_LEN];
+        char wparam[buf_medium];
         while (fgets(wparam, sizeof(wparam), wf)) {
             size_t l = strlen(wparam);
             while (l && (wparam[l - 1] == '\n' || wparam[l - 1] == '\r'))
@@ -731,7 +728,7 @@ int nuclei_run(char *url, char *path) {
     FILE *in  = fopen(nuclei_out, "r");
     FILE *out = fopen(nuclei_merged, "a");
     if (in && out) {
-        char line[4096];
+        char line[buf_xxxlarge];
         while (fgets(line, sizeof(line), in))
             fputs(line, out);
     }

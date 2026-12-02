@@ -19,15 +19,15 @@
 /* ===================================================================== */
 
 typedef struct {
-    char service[128];
-    char cve[32];
-    char file[256];           /* e.g. "CVE-2014-2323.sh" */
-    char type[64];
-    char description[2048];
-    char config[1024];
-    char usage[512];
-    char example[512];
-    char mitigation[1024];
+    char service[buf_small];
+    char cve[buf_xxsmall];
+    char file[buf_medium];           /* e.g. "CVE-2014-2323.sh" */
+    char type[buf_xsmall];
+    char description[buf_xxlarge];
+    char config[buf_xlarge];
+    char usage[buf_large];
+    char example[buf_large];
+    char mitigation[buf_xlarge];
 } exploit_entry_t;
 
 typedef enum {
@@ -249,7 +249,7 @@ int load_exploit_module(nikto *n, FILE *fptr) {
 
         if (num_versions == 0) {
             /* Comma-separated list of exact vulnerable versions */
-            char vlist[1024];
+            char vlist[buf_xlarge];
             snprintf(vlist, sizeof(vlist), "%s", fields[2]);
             char *tok = strtok(vlist, ",");
             while (tok) {
@@ -311,13 +311,13 @@ int load_exploit_module(nikto *n, FILE *fptr) {
 }
 
 void find_exploit(nikto *n, int length) {
-    char path[2048];
+    char path[buf_xxlarge];
     snprintf(path, sizeof(path), "%s/interesting_hosts.txt", g.dir);
     FILE *hosts = fopen(path, "r");
     if (!hosts)
         return;
 
-    char host[128];
+    char host[buf_small];
     int i = 0;
     while (fgets(host, sizeof(host), hosts) && i < length) {
         host[strcspn(host, "\r\n")] = 0;
@@ -325,16 +325,16 @@ void find_exploit(nikto *n, int length) {
             continue;
         snprintf(n[i].host, sizeof(n[i].host), "%s", host);
 
-        char hostdir[2048];
+        char hostdir[buf_xxlarge];
         snprintf(hostdir, sizeof(hostdir), "%s/%s", g.dir, host);
 
-        char nikto_path[3000];
+        char nikto_path[buf_xxxlarge];
         snprintf(nikto_path, sizeof(nikto_path), "%s/nikto.txt", hostdir);
         FILE *nikto_file = fopen(nikto_path, "r");
         if (!nikto_file)
             continue;
 
-        char result[1024];
+        char result[buf_xlarge];
         int num_cve = 0;
 
         while (fgets(result, sizeof(result), nikto_file)) {
@@ -399,7 +399,7 @@ void find_exploit(nikto *n, int length) {
         }
         n[i].cve_count = num_cve;
 
-        char md_path[2660];
+        char md_path[buf_xxxlarge];
         snprintf(md_path, sizeof(md_path), "%s/exploit.md", hostdir);
         FILE *fptr = fopen(md_path, "w");
         if (!fptr) {
@@ -483,7 +483,7 @@ int metasploit(nikto *n, FILE *fptr) {
      * hostile service/version string can do is produce a malformed
      * search term inside msfconsole's REPL.
      */
-    char script_main[512];
+    char script_main[buf_large];
     snprintf(script_main, sizeof(script_main),
              "search info:%s %s; quit", n->service, n->version);
 
@@ -493,7 +493,7 @@ int metasploit(nikto *n, FILE *fptr) {
     run_no_shell(argv_main, fptr);
 
     for (int i = 0; i < n->cve_count; i++) {
-        char script_cve[512];
+        char script_cve[buf_large];
         snprintf(script_cve, sizeof(script_cve),
                  "search cve:%s; quit", n->cve[i]);
 
@@ -510,7 +510,7 @@ int metasploit(nikto *n, FILE *fptr) {
 /* ===================================================================== */
 
 int deepblue_run(void) {
-    char path[2048];
+    char path[buf_xxlarge];
     snprintf(path, sizeof(path), "%s/interesting_hosts.txt", g.dir);
 
     FILE *hf = fopen(path, "r");
@@ -519,7 +519,7 @@ int deepblue_run(void) {
         return 1;
     }
     int length = 0;
-    char lbuf[512];
+    char lbuf[buf_large];
     while (fgets(lbuf, sizeof(lbuf), hf)) {
         lbuf[strcspn(lbuf, "\r\n")] = 0;
         if (lbuf[0] != '\0')

