@@ -1,10 +1,11 @@
 # Sentinel — Automated Pentest Scanner
 
-> A modular, pipeline-driven security assessment toolkit. A C core engine orchestrates
-> subdomain enumeration, vulnerability scanning, Python-based XSS analysis, SQL injection
-> detection, headless browser verification, and pre-built exploit modules for Nginx and
-> Lighttpd. All traffic can be routed through a self-managed Tor proxy pool.
-> Designed for **authorized** penetration testing engagements.
+> A modular, pipeline-driven security assessment toolkit. A C core engine
+> (with an optional SDL3 GUI) orchestrates subdomain enumeration, URL/site
+> scanning, XSS / SQLi / CSRF / XXE / open-redirect detection, headless
+> Chromium verification, and pre-built exploit modules for Nginx and Lighttpd.
+> Traffic can be routed through a Tor proxy pool, live 'elite' public proxies,
+> or a custom proxy list. Designed for **authorized** penetration testing.
 
 ![C](https://img.shields.io/badge/language-C-blue) ![Python](https://img.shields.io/badge/language-Python-yellow) ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -13,19 +14,20 @@
 ## Table of Contents
 
 - [Architecture](#architecture)
-- [Subdomain Enumeration (`-sub` mode)](#subdomain-enumeration--sub-mode)
-- [Full Scan Pipeline (`-scan` mode)](#full-scan-pipeline--scan-mode)
-- [Proxy Infrastructure](#proxy-infrastructure)
-- [XSS Analysis Engine](#xss-analysis-engine)
-- [GhostQuery — Injection Detection](#ghostquery--injection-detection)
-- [DeepBlue — Exploit Modules](#deepblue--exploit-modules)
-- [Chrome — Headless Browser Verification](#chrome--headless-browser-verification)
-- [Glassworm — Module Analysis Engine](#glassworm--module-analysis-engine)
-- [DarkShield — Custom Proxy Lists](#darkshield--custom-proxy-lists)
 - [CLI Reference](#cli-reference)
-- [Setup & Update Scripts](#setup--update-scripts)
+- [GUI Mode](#gui-mode)
+- [Proxy Infrastructure](#proxy-infrastructure)
+- [Subdomain Enumeration (`-sub`)](#subdomain-enumeration--sub)
+- [Scan Modes](#scan-modes)
+- [GhostQuery — Injection & Redirect Detection](#ghostquery--injection--redirect-detection)
+- [Chrome — Headless Browser Verification](#chrome--headless-browser-verification)
+- [DeepBlue — Exploit Modules](#deepblue--exploit-modules)
+- [Atlas — Subdomain Engine](#atlas--subdomain-engine)
+- [DarkShield — Custom Proxy Lists](#darkshield--custom-proxy-lists)
+- [Glassworm — CSRF / XXE Engine](#glassworm--csrf--xxe-engine)
+- [Vulns — Deliberately Vulnerable Test Apps](#vulns--deliberately-vulnerable-test-apps)
+- [Build & Installation](#build--installation)
 - [CI/CD Pipeline](#cicd-pipeline)
-- [Quick Start](#quick-start)
 - [License](#license)
 - [Disclaimer](#disclaimer)
 
@@ -37,49 +39,78 @@
 Sentinel/
 │
 ├── src/                                    # C core engine
-│   ├── main.c                              # Entry point, CLI argument parsing, mode dispatch
+│   ├── main.c                              # Entry point, CLI parsing, mode dispatch, GUI launcher
 │   ├── global.h                            # Shared global state struct, configuration
 │   │
-│   ├── scan/                               # Subdomain enumeration & vulnerability scanning
-│   ├── prox/                               # Tor proxy pool management (burn/rotate, health checks)
-│   ├── util/                               # libcurl wrapper, file I/O, string helpers
-│   ├── chrome/                             # Headless Chromium XSS verification (CDP)
-│   ├── deepblue/                           # Exploit module dispatcher, CVE routing
-│   ├── ghostquery/                         # Injection analysis engine (gq.c)
-│   └── glassworm/                          # Module analysis engine
-│       ├── dvr/                            # DVR firmware analysis routines
-│       ├── file/                           # File format analysis helpers
-│       └── http/                           # HTTP traffic analysis helpers
-│
-├── xss/                                    # XSS analysis module (Python)
-│   ├── main.py                             # JS route extraction, gobuster wrapper, dalfox/XSStrike runner
-│   ├── xss.py                              # Parametric XSS payload generator
-│   └── xss.json                            # Tag × event × function × encoding definitions
+│   ├── scan/scan.c                         # Scan pipeline orchestration & analysis
+│   ├── atlas/sub.c                         # Subdomain enumeration engine
+│   ├── prox/prox.c                         # Proxy pool management (Tor / elite / custom),
+│   │                                       #   burn/rotate, health checks
+│   ├── http/http.c                         # HTTP client layer (libcurl)
+│   ├── headers/hdr.c                       # HTTP header analysis helpers
+│   ├── recon/info.c                        # Target reconnaissance helpers
+│   ├── util/util.c                         # libcurl wrapper, file I/O, string helpers
+│   ├── chrome/chrome.c                     # Headless Chromium XSS verification (CDP)
+│   ├── deepblue/deepblue.c                 # Exploit module dispatcher, CVE routing
+│   ├── gui/ui.c                            # SDL3 GUI (scan launcher with live log view)
+│   │
+│   ├── ghostquery/                         # Injection analysis engines
+│   │   ├── gq.c                            # Parameter fuzzing orchestrator
+│   │   ├── sql/sql.c                       # SQL injection detection
+│   │   ├── xss/xss.c                       # XSS payload engine
+│   │   └── openredirect/oprt.c             # Open redirect detection
+│   │
+│   └── glassworm/                          # Vulnerability-specific engines
+│       ├── gw.c                            # Glassworm entry point / dispatch
+│       ├── csrf/csrf.c                     # CSRF detection
+│       └── xxe/xxe.c                       # XXE detection
 │
 ├── deepblue/                               # Exploit module scripts & metadata
-│   ├── model.dvr                           # Module registry / DVR index
+│   ├── module.dvr                          # Master module registry
 │   ├── module.json                         # CVE metadata: versions, CVSS, config requirements, usage
-│   ├── modules/
-│   │   ├── lighttpd/                       # CVE-2014-2323/2324, CVE-2018-19052, CVE-2019-11072, CVE-2022-30780
-│   │   └── nginx/                          # CVE-2013-2028, CVE-2023-44487, CVE-2026-42945/
-│   └── tools/
-│       └── scanner.py                      # Auxiliary port/service scanner
+│   └── modules/
+│       ├── lighttpd/
+│       │   ├── CVE-2014-2323.sh            # SQLi → RCE via mod_mysql_vhost
+│       │   ├── CVE-2014-2324.sh            # Directory traversal via mod_evhost
+│       │   ├── CVE-2018-19052.sh           # Path traversal via mod_dirlisting
+│       │   ├── CVE-2019-11072.py           # DoS via burl_normalize underflow
+│       │   └── CVE-2022-30780.py           # DoS via excessive URL length
+│       └── nginx/
+│           ├── CVE-2013-2028.sh            # Stack overflow RCE in rewrite module
+│           ├── CVE-2023-44487.py           # HTTP/2 rapid reset DoS
+│           └── CVE-2026-42945/
+│               └── helper.py               # NGINX Rift — recon, vuln check, heap feng shui
 │
-├── ghostquery/                             # Injection detection payloads (Python)
+├── ghostquery/                             # Injection detection payloads & tools (Python)
 │   ├── params.txt                          # Web parameter name list for fuzzing
-│   ├── sql/sql.json                        # SQLi payloads (time-based, error-based, union, blind, OOB)
-│   └── xss/                                # Standalone XSS scanner + curated custom payloads
+│   ├── sql/sql.json                        # SQLi payload definitions
+│   ├── xss/
+│   │   ├── main.py                         # XSS scanner runner (route discovery + delivery)
+│   │   ├── xss.py                          # Multi-encoding payload generator
+│   │   ├── custom.txt                      # Curated XSS payload list (WAF bypass / edge cases)
+│   │   └── new.txt                         # Additional payload set
+│   └── openredirect/payloads.txt           # Open redirect payload list
 │
-├── glassworm/                              # Glassworm model definitions & tests
+├── glassworm/                              # Detection payload assets
+│   ├── XXE/                                # XXE request/exfil XML templates
+│   ├── graphql/                            # GraphQL introspection payloads
+│   └── ssrf/payloads.txt                   # SSRF payload list
 │
-├── darkshield/proxy/custom/proxy.txt       # SOCKS4/5 + HTTP custom proxy list
+├── atlas/sig.txt                           # Signature/wordlist data for the Atlas engine
 │
-├── vulns/                                  # Vulnerability research notes & references
+├── darkshield/proxy/custom/proxy.txt       # Custom proxy list (one [proto://]host:port per line)
 │
-├── .github/workflows/                      # GitHub Actions CI/CD (build + test stages)
-├── Makefile                                # Build system
+├── vulns/                                  # Deliberately vulnerable Flask test applications
+│   ├── app.py                              # Main vulnerable web app (XSS/SQLi/etc. test pages)
+│   ├── xss.py                              # Standalone XSS test app
+│   ├── test.py                             # Test runner
+│   ├── csrf/                               # CSRF test app (app.py, attacker.py, templates/)
+│   └── ssrf/low/                           # SSRF (low severity) test app with SQLite DB
+│
+├── .github/workflows/blank.yml             # GitHub Actions CI (build + test)
+├── Makefile                                # Build system (SDL3, libcurl, cjson)
 ├── setup.sh                                # One-shot environment setup
-├── update.sh                               # Update site-scan pipeline & tooling
+├── update.sh                               # Site-scan pipeline update script
 ├── notes.md                                # Working notes
 ├── LICENSE                                 # MIT license
 └── README.md
@@ -87,99 +118,98 @@ Sentinel/
 
 ---
 
-## Subdomain Enumeration (`-sub` mode)
+## CLI Reference
 
-Discovers subdomains using a combination of passive and active techniques, then validates
-live hosts and checks for subdomain takeover.
+### Syntax
 
-### Passive Sources
+```shell
+./sentinel <outdir> <mode> <target> [flags]
+```
 
-| Tool | Purpose |
+Every invocation writes its results into `<outdir>` (created automatically).
+
+### Modes
+
+| Mode | Target | Description |
+| --- | --- | --- |
+| `-sub` | `<domain>` | Subdomain enumeration only |
+| `--full-scan` | `<domain>` | Full scan pipeline against a domain |
+| `--fast-scan` | `<domain>` | Quick site scan (skips the full pipeline) |
+| `--scan-url` | `<url>` | Full pipeline against a single URL |
+| `--scan-site` | `<url>` | Site scan of a single URL |
+| `--xss-only` | `<url>` | XSS detection only |
+| `--csrf-only` | `<url>` | CSRF detection only |
+| `--xxe-only` | `<url>` | XXE detection only |
+| `--url` | `<url>` | Alias of `--scan-url` |
+| `--gobuster` | `<dir>` | Gobuster-result ingestion (not yet wired to the scan engine) |
+
+### Flags
+
+| Flag | Description |
 | --- | --- |
-| **Subfinder** | Aggregates from 30+ sources (crt.sh, DNSDumpster, Shodan, AlienVault, etc.) |
-| **Assetfinder** | OSINT-based subdomain discovery |
-| **WaybackURLs** | Extracts historical URLs from the Wayback Machine |
-| **Gau** (GetAllUrls) | Fetches URLs from AlienVault, Wayback, CommonCrawl, URLScan |
+| `--tor` | Route all traffic through a pool of local Tor SOCKS5 instances |
+| `--elite` | Use live ProxyScrape 'elite' public proxies |
+| `--proxy <file>` | Use a custom list of `[proto://]host:port` proxies |
+| `--no-proxy` | Force direct connections (default) |
+| `--xss-no` | Disable XSS scanning |
+| `--deepblue` | Run the DeepBlue exploit phase after the scan |
+| `--no-ui` | Headless mode: scan and exit without opening the GUI. Must appear **after** the mode argument (matched in `argv[4..]` only) |
 
-### Active Enumeration
+### Examples
 
-| Tool | Purpose |
-| --- | --- |
-| **Gobuster (DNS)** | DNS subdomain brute-force using SecLists top 5000 |
-| **Gobuster (dir)** | Directory/file brute-force on discovered hosts |
+```shell
+# Subdomain enumeration through Tor
+./sentinel output -sub example.com --tor
 
-### Subdomain Takeover Detection
+# Full scan of a single URL
+./sentinel output --scan-url https://example.com/login.php?u=1 --tor
 
-| Tool | Purpose |
-| --- | --- |
-| **Subjack** | Checks for dangling DNS/CNAME records pointing to unclaimed cloud services |
-| **Subzy** | Passive takeover detection with high accuracy |
+# XSS-only scan, headless
+./sentinel output --xss-only https://example.com/login.php?u=1 --no-ui
 
-### Health Validation
+# Full domain scan with exploit phase
+./sentinel output --full-scan example.com --deepblue --no-ui
 
-| Tool | Purpose |
-| --- | --- |
-| **Httpx** | Probes all discovered subdomains — filters live hosts, captures status codes, titles, tech stack |
-
-### Anonymity
-
-All enumeration traffic routes through the **Tor proxy pool** (configurable instance count,
-default 3). Each proxy instance is health-checked before use and burned/rotated on
-detection of HTTP 429/503 responses.
+# CSRF / XXE checks
+./sentinel output --csrf-only https://example.com/profile
+./sentinel output --xxe-only  https://example.com/parse-xml
+```
 
 ---
 
-## Full Scan Pipeline (`-scan` mode)
+## GUI Mode
 
-Orchestrates a complete vulnerability assessment pipeline across all discovered live subdomains.
+When invoked **without** `--no-ui`, Sentinel opens a built-in **SDL3** window:
 
+- The GUI is prefilled with the `outdir`, target, and scan type from the CLI arguments
+- The scan auto-starts on launch and runs as a forked child process (`sentinel ... --no-ui`)
+- Scan logs are streamed live into the window (line-buffered)
+- The window stays open after each scan
+
+```shell
+# Opens the GUI prefilled and starts scanning immediately
+./sentinel output --scan-url https://example.com/login.php?u=1
+
+# Same scan, but headless (no window)
+./sentinel output --scan-url https://example.com/login.php?u=1 --no-ui
 ```
-Phase 0: Tor Proxy Pool
-  └─ Start N Tor instances (configurable)
-  └─ Health-check ports
-  └─ Enable auto burn/rotate
-
-Phase 1: Subdomain Discovery
-  └─ Subfinder (passive)
-  └─ Assetfinder (passive)
-  └─ WaybackURLs + Gau (historical)
-  └─ Gobuster DNS (active brute-force)
-  └─ Aggregate + deduplicate
-
-Phase 2: Vulnerability Scanning
-  └─ Nuclei — template-based scanning (thousands of CVE templates)
-  └─ Nikto — web server scanner (misconfigurations, outdated software, dangerous files)
-
-Phase 3: WordPress Audit (conditional)
-  └─ WPScan — enumerate plugins/themes/users, vulnerable versions, weak passwords
-
-Phase 4: XSS Scanning
-  └─ Dalfox — DOM/reflected/stored XSS detection
-  └─ XSStrike — context-aware XSS scanner with WAF bypass
-  └─ Custom parametric payloads from xss.json
-
-Phase 5: Internal Analysis
-  └─ Severity filtering
-  └─ Deduplication
-  └─ Vulnerability report generation
-```
-
-A single URL can be scanned directly (bypassing subdomain discovery) with `--scan-url <url>`.
 
 ---
 
 ## Proxy Infrastructure
 
-### Tor Proxy Pool
+Three proxy backends, selectable per run:
 
-- **Multi-instance** — spawns N Tor instances (default 3, configurable at runtime)
-- **Auto burn/rotate** — monitors for HTTP 429 (rate-limited) and 503 (unavailable); automatically kills and replaces burned proxies
-- **Health monitoring** — periodic TCP port connectivity checks before routing traffic
-- **Proxychains integration** — all external tools (subfinder, nuclei, dalfox, etc.) transparently proxied through the pool
+| Flag | Backend | Behavior |
+| --- | --- | --- |
+| `--tor` | Tor pool | Spawns multiple local Tor SOCKS5 instances with health checks and automatic burn/rotate on HTTP 429/503 |
+| `--elite` | ProxyScrape elite | Fetches a live list of 'elite' anonymity public proxies |
+| `--proxy <file>` | Custom list | Loads `darkshield/proxy/custom/proxy.txt`-style lists |
+| `--no-proxy` | Direct | Default — no proxying |
 
-### DarkShield Custom Proxies
+### DarkShield Custom Proxy Lists
 
-Alternative proxy list support via `darkshield/proxy/custom/proxy.txt`. One proxy per line:
+One proxy per line in the list file:
 
 ```
 socks5://127.0.0.1:9050
@@ -187,368 +217,227 @@ http://proxy.example.com:8080
 socks5://user:pass@proxy.example.com:1080
 ```
 
-Used as fallback or primary when Tor is unavailable or undesirable.
+- Proxies are health-checked before routing; failed proxies are removed from the pool
+- Supports SOCKS4, SOCKS5, and HTTP/S proxies
 
 ---
 
-## XSS Analysis Engine
+## Subdomain Enumeration (`-sub`)
 
-Located in `xss/` with a companion C integration in `src/` and headless verification via
-the Chrome module.
+Discovers subdomains via passive and active techniques, validates live hosts,
+and checks for subdomain takeover.
 
-### Parametric Payload Generator (`xss.py` + `xss.json`)
+| Tool | Technique | Purpose |
+| --- | --- | --- |
+| **Subfinder** | Passive | Aggregates from 30+ OSINT sources |
+| **Assetfinder** | Passive | OSINT-based subdomain discovery |
+| **WaybackURLs / Gau** | Passive | Historical URLs from Wayback, CommonCrawl, URLScan |
+| **Gobuster (DNS)** | Active | DNS brute-force using SecLists |
+| **Gobuster (dir)** | Active | Directory/file brute-force on discovered hosts |
+| **Subjack / Subzy** | Validation | Subdomain takeover detection |
+| **Httpx** | Validation | Live-host probing, status codes, titles, tech stack |
 
-Generates unique, deduplicated XSS payloads from a cross-product definition:
-
-- **Tags (15)**: `img`, `svg`, `script`, `iframe`, `a`, `form`, `object`, `embed`, `body`, `input`, `video`, `audio`, `marquee`, ...
-- **Events (50+)**: standard handlers (`onload`, `onerror`, `onclick`, ...), extended
-  pointer/touch/drag/clipboard events, media events, document events, SVG events, and
-  animation/transition events
-- **Functions**: `alert(1)`, `confirm(2)`, `prompt(3)`
-- **Encodings**: raw, decimal/hex HTML entities, single/double URL-encoding,
-  Base64 `eval(atob())`, JS hex/unicode escapes, mixed case, tab/newline/null-byte injection
-
-**Output**: ~1,200+ unique, deduplicated payloads with no duplicates across encoding variants.
-
-### Pipeline Integration
-
-The `xss/main.py` script:
-
-1. Extracts JavaScript routes from the target via gobuster/wayback
-2. Feeds routes to dalfox and XSStrike for automated scanning
-3. Runs the custom parametric payload generator against discovered parameters
-4. Routes all traffic through the Tor proxy pool
+The C-side `src/atlas/sub.c` engine orchestrates enumeration, aggregation,
+and deduplication; `atlas/sig.txt` holds supporting signature data.
 
 ---
 
-## GhostQuery — Injection Detection
+## Scan Modes
 
-A dual-module detection engine targeting SQL injection and cross-site scripting, with a
-C-powered high-performance fuzzer (`src/ghostquery/gq.c`) and Python-based advanced analysis.
+| Mode | Scope | What runs |
+| --- | --- | --- |
+| `--full-scan` | Domain | Subdomain discovery → live-host validation → vulnerability scanning (Nuclei, Nikto), WPScan for WordPress → XSS / SQLi / CSRF / XXE / open-redirect checks → report |
+| `--fast-scan` | Domain | Reduced site scan (skips the full pipeline) |
+| `--scan-url` / `--url` | Single URL | Full analysis of one URL; the target host is seeded into `<outdir>/live.txt` |
+| `--scan-site` | Single URL | Site-scan variant (urlscan + sitescan phases) |
+| `--xss-only`, `--csrf-only`, `--xxe-only` | Single URL | Individual vulnerability engines |
 
-### SQL Injection Detection (`ghostquery/sql/`)
+External tooling used by the pipeline includes **Nuclei**, **Nikto**, **WPScan**,
+**Dalfox**, **XSStrike**, and the Chrome headless verifier. All external traffic
+respects the selected proxy mode.
 
-| Technique | Description |
-| --- | --- |
-| **Error-based** | Triggers SQL errors to extract DBMS info (MySQL `extractvalue`, PostgreSQL `cast`, MSSQL `convert`) |
-| **Time-based blind** | Conditional time delays for blind inference (`SLEEP(5)`, `PG_SLEEP(5)`, `WAITFOR DELAY`) |
-| **Boolean-based blind** | True/false condition responses for blind enumeration |
-| **UNION-based** | Column count detection + data extraction via UNION SELECT |
-| **Stacked queries** | Multi-statement execution |
-| **Out-of-band** | DNS/HTTP exfiltration via `LOAD_FILE`, `xp_cmdshell`, `UTL_HTTP` |
+---
 
-**Database targets**: MySQL, MariaDB, PostgreSQL, MSSQL, Oracle, SQLite
+## GhostQuery — Injection & Redirect Detection
 
-**C integration** (`src/ghostquery/gq.c`):
+A dual-engine detection stack: a C-powered high-performance engine under
+`src/ghostquery/` with Python payload assets under `ghostquery/`.
 
-- High-speed parameter fuzzing engine
-- Automatic payload-class rotation on false negatives
-- Response time analysis for time-based blind detection
-- Pattern matching for error-based DBMS fingerprinting
-- Tor proxy pool integration
+### SQL Injection (`src/ghostquery/sql/sql.c` + `ghostquery/sql/sql.json`)
 
-### XSS Detection (`ghostquery/xss/`)
+Techniques: error-based, time-based blind, boolean-based blind, UNION-based,
+stacked queries, and out-of-band exfiltration — targeting MySQL, MariaDB,
+PostgreSQL, MSSQL, Oracle, and SQLite.
 
-Standalone XSS scanner complementing the main `xss/` module:
+### XSS (`src/ghostquery/xss/xss.c` + `ghostquery/xss/`)
 
-- **`main.py`** — route discovery (gobuster), payload delivery, response analysis
-- **`xss.py`** — alternative payload generator with a different encoding emphasis
-- **`xss.json`** — tag/event/function definitions tuned for GhostQuery's approach
-- **`custom.txt`** — hand-curated payloads for edge cases and WAF bypass
+- C engine generates and injects multi-encoding payloads (raw, HTML entities,
+  single/double URL-encoding, Base64 `eval(atob())`, JS hex/unicode escapes,
+  mixed case, null-byte/tab/newline injection)
+- `ghostquery/xss/main.py` handles route discovery (gobuster), payload delivery,
+  and response analysis
+- `custom.txt` + `new.txt` hold curated payloads for WAF bypass and edge cases
 
-### Parameter Fuzzing (`params.txt`)
+### Open Redirect (`src/ghostquery/openredirect/oprt.c` + `ghostquery/openredirect/payloads.txt`)
+
+Detects open redirect vulnerabilities in URL parameters using the payload list
+in `ghostquery/openredirect/payloads.txt`.
+
+### Parameter Fuzzing (`ghostquery/params.txt`)
 
 Pre-loaded with common web parameters for injection point discovery:
-`q`, `s`, `search`, `query`, `id`, `page`, `name`, `user`, `pass`, `email`, `url`,
-`redirect`, `next`, `file`, `dir`, `cmd`, `exec`, `debug`, `test`, `view`, `action`,
-`do`, `ajax`, `callback`, `jsonp`, `format`, `type`, `sort`, `order`, `limit`, `offset`,
-`filter`, `lang`, `theme`
-
----
-
-## DeepBlue — Exploit Modules
-
-A registry-driven exploit framework with pre-built, ready-to-use scripts organized by
-target service.
-
-### Module Registry
-
-- **`deepblue/model.dvr`** — master registry indexing all available modules
-- **`deepblue/module.json`** — structured metadata including:
-  - Affected service & version ranges
-  - CVE identifier & CVSS score
-  - Vulnerability type (RCE, traversal, DoS, SQLi)
-  - Required configuration/modules
-  - Usage examples
-  - Mitigation/remediation guidance
-
-### Lighttpd Exploits
-
-| CVE | Type | Affected Versions | Required Config | Script |
-| --- | --- | --- | --- | --- |
-| **CVE-2014-2323** | SQLi → RCE | < 1.4.35 | `mod_mysql_vhost` enabled | `CVE-2014-2323.sh` |
-| **CVE-2014-2324** | Directory Traversal | < 1.4.35 | `mod_evhost` or `mod_simple_vhost` | `CVE-2014-2324.sh` |
-| **CVE-2018-19052** | Path Traversal | 1.4.40–1.4.50 | `mod_dirlisting` enabled | `CVE-2018-19052.sh` |
-| **CVE-2019-11072** | Denial of Service | 1.4.0–1.4.53 | Default | `CVE-2019-11072.py` |
-| **CVE-2022-30780** | Denial of Service | < 1.4.56 | Default | `CVE-2022-30780.py` |
-
-**Example** — CVE-2014-2323 (SQL Injection to RCE via `mod_mysql_vhost`, writes a PHP
-backdoor via `SELECT ... INTO OUTFILE`):
-
-```shell
-./CVE-2014-2323.sh -u http://target.com -p /path/to/writeable
-```
-
-**Example** — CVE-2018-19052 (URL-encoded path traversal via `mod_dirlisting`, `..%2f`):
-
-```shell
-./CVE-2018-19052.sh -u http://target.com:80 -d /etc
-```
-
-### Nginx Exploits
-
-| CVE | Type | Affected Versions | Required Config | CVSS | Script(s) |
-| --- | --- | --- | --- | --- | --- |
-| **CVE-2013-2028** | Remote Code Execution | 1.3.9–1.4.0 | `ngx_http_rewrite_module` enabled | 7.5 | `CVE-2013-2028.sh` |
-| **CVE-2023-44487** | Denial of Service (HTTP/2 Rapid Reset) | 1.0.0–1.25.x | `http2` enabled | 7.5 | `CVE-2023-44487.py` |
-| **CVE-2026-42945** | Remote Code Execution (NGINX Rift) | 0.6.27–1.30.0 | Rewrite with unnamed PCRE captures + `?` | 9.2 (CVSS 4.0) | `CVE-2026-42945/helper.py` + `htb.py` |
-
-**CVE-2026-42945 — NGINX Rift (Heap Buffer Overflow RCE)**
-
-- **Vector**: two-pass script engine in the rewrite module computes an undersized buffer
-  when `?` appears in the replacement string alongside unnamed PCRE captures (`$1`, `$2`).
-  The length pass sees `is_args=0`, the copy pass sees `is_args=1`, causing a heap overflow
-  during URI escape expansion.
-- **Phases**:
-  1. **Recon** (`helper.py --target <IP> --all`) — vulnerability check, config pattern
-     identification, heap feng shui via POST body sprays
-  2. **Exploit** (`htb.py --target <IP> --cmd "id"`) — triggers the overflow and redirects
-     the `ngx_pool_t` cleanup pointer to invoke `system()`
-- **Active in the wild**: confirmed May 18, 2026
-- **Mitigation**: upgrade to Nginx 1.30.1+ / NGINX Plus R36 P4; replace unnamed captures
-  with named captures; ensure ASLR is enabled
-
-```shell
-# Check vulnerability
-python3 CVE-2026-42945/helper.py --target 10.0.0.1 --all
-
-# Exploit
-python3 CVE-2026-42945/htb.py --target 10.0.0.1 --cmd "id"
-```
+`q`, `search`, `id`, `page`, `user`, `email`, `url`, `redirect`, `file`, `cmd`,
+`debug`, `callback`, `jsonp`, `sort`, `filter`, `lang`, ...
 
 ---
 
 ## Chrome — Headless Browser Verification
 
-Located in `src/chrome/`, this module provides browser-based confirmation of XSS payload
-execution.
-
-### Capabilities
+`src/chrome/chrome.c` provides browser-based confirmation of XSS payload execution:
 
 - Launches headless Chromium via CDP (Chrome DevTools Protocol)
-- Injects XSS payloads into target pages
-- Listens for `alert()`, `confirm()`, and `prompt()` JavaScript dialogs
-- Captures full-page screenshots after injection
-- Detects DOM mutations caused by payload execution
+- Injects payloads and listens for `alert()` / `confirm()` / `prompt()` dialogs
+- Captures full-page screenshots and detects DOM mutations
 - Reports execution success/failure with evidence
 
-### Configuration
-
-Requires `chromium` or `google-chrome` installed. Configurable via environment variables:
-
-| Variable | Default | Description |
-| --- | --- | --- |
-| `CHROME_BIN` | `/usr/bin/chromium` | Path to Chromium executable |
-| `CHROME_HEADLESS` | `true` | Force headless mode |
-| `CHROME_TIMEOUT` | `15` | Page load timeout (seconds) |
+Requires `chromium` or `google-chrome` on the system.
 
 ---
 
-## Glassworm — Module Analysis Engine
+## DeepBlue — Exploit Modules
 
-Located in `src/glassworm/` with sub-modules for multi-purpose analysis.
+A registry-driven exploit framework. Run standalone or integrated into a scan
+with the `--deepblue` flag.
 
-| Module | Purpose |
+### Module Registry
+
+- **`deepblue/module.dvr`** — master registry indexing all modules
+- **`deepblue/module.json`** — structured metadata: affected service & version
+  ranges, CVE ID, CVSS score, vulnerability type, required configuration,
+  usage examples, and remediation guidance
+
+### Lighttpd Modules
+
+| CVE | Type | Affected Versions | Required Config | Script |
+| --- | --- | --- | --- | --- |
+| **CVE-2014-2323** | SQLi → RCE | < 1.4.35 | `mod_mysql_vhost` | `CVE-2014-2323.sh` |
+| **CVE-2014-2324** | Directory Traversal | < 1.4.35 | `mod_evhost` / `mod_simple_vhost` | `CVE-2014-2324.sh` |
+| **CVE-2018-19052** | Path Traversal | 1.4.40–1.4.50 | `mod_dirlisting` | `CVE-2018-19052.sh` |
+| **CVE-2019-11072** | Denial of Service | 1.4.0–1.4.53 | Default | `CVE-2019-11072.py` |
+| **CVE-2022-30780** | Denial of Service | < 1.4.56 | Default | `CVE-2022-30780.py` |
+
+### Nginx Modules
+
+| CVE | Type | Affected Versions | Required Config | CVSS | Script |
+| --- | --- | --- | --- | --- | --- |
+| **CVE-2013-2028** | Remote Code Execution | 1.3.9–1.4.0 | `ngx_http_rewrite_module` | 7.5 | `CVE-2013-2028.sh` |
+| **CVE-2023-44487** | Denial of Service (HTTP/2 Rapid Reset) | 1.0.0–1.25.x | `http2` enabled | 7.5 | `CVE-2023-44487.py` |
+| **CVE-2026-42945** | Remote Code Execution (NGINX Rift) | 0.6.27–1.30.0 | Rewrite with unnamed PCRE captures + `?` | 9.2 (CVSS 4.0) | `CVE-2026-42945/helper.py` |
+
+**CVE-2026-42945 — NGINX Rift (Heap Buffer Overflow RCE)**
+
+- **Vector**: the two-pass script engine in the rewrite module computes an
+  undersized buffer when `?` appears in the replacement string alongside unnamed
+  PCRE captures (`$1`, `$2`). The length pass sees `is_args=0` while the copy
+  pass sees `is_args=1`, causing a heap overflow during URI escape expansion.
+- **`helper.py`** performs reconnaissance: vulnerability check, configuration
+  pattern identification, and heap feng shui via POST body sprays.
+- **Active in the wild**: confirmed May 18, 2026
+- **Mitigation**: upgrade to Nginx 1.30.1+ / NGINX Plus R36 P4; use named
+  captures instead of unnamed; ensure ASLR is enabled
+
+```shell
+python3 deepblue/modules/nginx/CVE-2026-42945/helper.py --target 10.0.0.1 --all
+```
+
+---
+
+## Atlas — Subdomain Engine
+
+`src/atlas/sub.c` implements Sentinel's subdomain enumeration core: passive
+source aggregation, active DNS brute-forcing, live-host validation, takeover
+checks, and result deduplication. `atlas/sig.txt` contains supporting
+signature/fingerprint data.
+
+---
+
+## Glassworm — CSRF / XXE Engine
+
+`src/glassworm/` hosts Sentinel's request-level vulnerability engines:
+
+| Component | Purpose |
 | --- | --- |
-| `dvr/` | DVR firmware analysis — inspects firmware images for hardcoded credentials, backdoors, and vulnerable configurations |
-| `file/` | File format analysis — signature detection, magic byte parsing, entropy analysis |
-| `http/` | HTTP traffic analysis — request/response inspection, header analysis, cookie auditing |
+| `src/glassworm/gw.c` | Entry point / dispatch for Glassworm engines |
+| `src/glassworm/csrf/csrf.c` | CSRF detection and verification |
+| `src/glassworm/xxe/xxe.c` | XXE detection |
+| `glassworm/XXE/` | XML templates: base request, command injection, file read, and exfiltration variants |
+| `glassworm/graphql/` | GraphQL introspection payloads |
+| `glassworm/ssrf/payloads.txt` | SSRF payload list |
 
-### Testing
-
-```shell
-./sentinel example.com test_dvr --test-dvr glassworm/hello.ml
-```
-
----
-
-## DarkShield — Custom Proxy Lists
-
-Provides alternative proxy infrastructure when Tor is not suitable.
-
-- Proxies are loaded at startup when the Tor pool is unavailable
-- Each proxy is health-checked before routing; failed proxies are removed from the pool
-- Supports SOCKS4, SOCKS5, and HTTP/S proxies
-- Used as fallback or primary depending on runtime configuration
+Run individual engines with `--csrf-only <url>` or `--xxe-only <url>`.
 
 ---
 
-## CLI Reference
+## Vulns — Deliberately Vulnerable Test Apps
 
-### Global Syntax
+The `vulns/` directory contains intentionally vulnerable Flask applications
+used to test and demonstrate Sentinel's detection engines. **Do not expose
+these to untrusted networks.**
 
-```shell
-./sentinel <target_domain> <engagement_name> [mode] [options]
-```
-
-### Modes
-
-| Flag | Description |
+| Path | Contents |
 | --- | --- |
-| `-sub` | Subdomain enumeration only |
-| `-scan` | Full scan pipeline |
-| `--scan-url <url>` | Scan a specific URL (bypasses subdomain discovery) |
-| `--test-dvr <file>` | Test a DVR analysis file (Glassworm) |
+| `vulns/app.py` | Main vulnerable web app with multiple test pages |
+| `vulns/xss.py` | Standalone XSS test app |
+| `vulns/csrf/` | CSRF test app (`app.py`, `attacker.py`, Jinja templates) |
+| `vulns/ssrf/low/` | SSRF (low difficulty) test app backed by a SQLite database |
+| `vulns/test.py` | Test runner |
 
-### Example Commands
-
-```shell
-# Subdomain enumeration
-./sentinel example.com engagement1 -sub
-
-# Full scan pipeline against a domain
-./sentinel example.com full_audit -scan
-
-# Scan a specific URL
-./sentinel example.com url_scan --scan-url https://target.com/
-
-# XSS testing at specific difficulty levels (DVWA-style targets)
-./sentinel thegod.pythonanywhere.com xss_low --scan-url https://thegod.pythonanywhere.com/vulnerabilities/xss_r/low
-./sentinel thegod.pythonanywhere.com xss_medium --scan-url https://thegod.pythonanywhere.com/vulnerabilities/xss_r/medium
-./sentinel thegod.pythonanywhere.com xss_high --scan-url https://thegod.pythonanywhere.com/vulnerabilities/xss_r/high
-./sentinel thegod.pythonanywhere.com xss_impossible --scan-url https://thegod.pythonanywhere.com/vulnerabilities/xss_r/impossible
-
-# DVR analysis
-./sentinel example.com dvr_test --test-dvr glassworm/hello.ml
-```
-
-### Environment Variables
-
-| Variable | Default | Description |
-| --- | --- | --- |
-| `GO_VERSION` | `1.24.2` | Go toolchain version |
-| `GOBIN` | `/usr/local/bin` | Go binary install path |
-| `SECLISTS` | `/usr/share/seclists` | SecLists base path |
-| `TOR_COUNT` | `3` | Number of Tor instances in proxy pool |
-| `CHROME_BIN` | `/usr/bin/chromium` | Chromium executable path |
-| `CHROME_TIMEOUT` | `15` | Page load timeout (seconds) |
-
----
-
-## Setup & Update Scripts
-
-- **`setup.sh`** — installs system dependencies, Go tooling, WPScan, XSStrike, and SecLists,
-  then builds the binary. Recommended for fresh environments.
-- **`update.sh`** — refreshes the site-scan pipeline tooling and wordlists.
+Example — start a test app and scan it:
 
 ```shell
-chmod +x setup.sh update.sh
-./setup.sh
+python3 vulns/app.py &
+./sentinel output --scan-url http://127.0.0.1:5000/ --no-proxy --no-ui
 ```
 
 ---
 
-## CI/CD Pipeline
+## Build & Installation
 
-`.github/workflows/` defines two stages:
-
-### Build Stage
-
-1. Configures Debian repositories with `non-free` components
-2. Installs system dependencies: `gcc`, `libcurl4-openssl-dev`, `make`, `tor`, `python3`, `chromium`, `ruby`, `nikto`, `proxychains4`
-3. Downloads and installs Go 1.24.2
-4. Installs Go tools: `subfinder`, `assetfinder`, `httpx`, `nuclei`, `dalfox`, `subzy`, `subjack`
-5. Installs Ruby gem: `wpscan`
-6. Clones XSStrike to `/opt/XSStrike` and installs Python dependencies in a virtual environment
-7. Downloads SecLists (DNS subdomains top 5000, web content common.txt)
-8. Builds the C binary: `make clean all`
-9. Verifies binary and all dependency tools are present
-
-### Test Stage
-
-Runs the compiled binary against test targets:
+### Dependencies
 
 ```shell
-./sentinel example.com test_sub -sub
-./sentinel thegod.pythonanywhere.com test_scan_url --scan-url https://thegod.pythonanywhere.com/
-./sentinel thegod.pythonanywhere.com test_xss_low --scan-url https://thegod.pythonanywhere.com/vulnerabilities/xss_r/low
-./sentinel thegod.pythonanywhere.com test_xss_medium --scan-url https://thegod.pythonanywhere.com/vulnerabilities/xss_r/medium
-./sentinel thegod.pythonanywhere.com test_xss_high --scan-url https://thegod.pythonanywhere.com/vulnerabilities/xss_r/high
-./sentinel thegod.pythonanywhere.com test_xss_impossible --scan-url https://thegod.pythonanywhere.com/vulnerabilities/xss_r/impossible
-./sentinel example.com test_dvr --test-dvr glassworm/hello.ml
+# System packages
+apt install -y gcc make pkg-config \
+  libcurl4-openssl-dev libsdl3-dev libsdl3-ttf-dev libcjson-dev \
+  tor python3 python3-pip chromium
 ```
 
-The test stage uses `allow_failure: true` to prevent pipeline blocking on expected test
-target fluctuations.
-
----
-
-## Quick Start
-
-### Prerequisites
-
-```shell
-# System dependencies
-apt install -y gcc libcurl4-openssl-dev make tor pkg-config python3 python3-pip chromium
-
-# Go (required for Go-based tooling)
-curl -fsSL https://dl.google.com/go/go1.24.2.linux-amd64.tar.gz | tar -C /usr/local -xz
-export PATH=$PATH:/usr/local/go/bin
-```
+Sentinel links against **libcurl**, **SDL3 + SDL3_ttf** (GUI), and **cjson**.
 
 ### Build
 
 ```shell
 git clone https://github.com/redline1736/Sentinel.git
 cd Sentinel
-make clean all
+make          # or: make sanitize  for an ASan/UBSan-instrumented build
+./setup.sh    # optional: installs Go-based tooling, WPScan, XSStrike, SecLists
 ```
 
-Or run the automated setup:
+| Make target | Description |
+| --- | --- |
+| `make` / `make all` | Build the `sentinel` binary |
+| `make sanitize` | Build with AddressSanitizer + UBSan |
+| `make clean` | Remove binary and objects |
+
+### Verify
 
 ```shell
-./setup.sh
+./sentinel            # prints usage
 ```
 
-### Verify Build
+### Go tooling (used by the scan pipeline)
 
 ```shell
-./sentinel --help
-```
-
-### Basic Usage
-
-```shell
-# Enumerate subdomains
-./sentinel example.com my_engagement -sub
-
-# Full vulnerability scan
-./sentinel example.com pentest_2026 -scan
-
-# Test a specific URL
-./sentinel example.com quick_test --scan-url https://target.com/
-
-# Run an exploit module standalone
-cd deepblue/modules/lighttpd
-./CVE-2018-19052.sh -u http://target.com -d /etc
-```
-
-### Full CI Environment Setup
-
-For a complete environment matching CI:
-
-```shell
-# Install all Go tools
 go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest
 go install github.com/tomnomnom/assetfinder@latest
 go install github.com/projectdiscovery/httpx/cmd/httpx@latest
@@ -556,22 +445,16 @@ go install github.com/projectdiscovery/nuclei/v3/cmd/nuclei@latest
 go install github.com/hahwul/dalfox/v2@latest
 go install github.com/PentestPad/subzy@latest
 go install github.com/haccer/subjack@latest
-
-# Install WPScan
 gem install wpscan
-
-# Install XSStrike
-git clone https://github.com/s0md3v/XSStrike /opt/XSStrike
-python3 -m venv /opt/xsenv
-/opt/xsenv/bin/pip install -r /opt/XSStrike/requirements.txt
-
-# Download SecLists
-mkdir -p /usr/share/seclists/Discovery/{DNS,Web-Content}
-curl -fsSL "https://raw.githubusercontent.com/danielmiessler/SecLists/master/Discovery/DNS/subdomains-top1million-5000.txt" \
-  -o /usr/share/seclists/Discovery/DNS/subdomains-top1million-5000.txt
-curl -fsSL "https://raw.githubusercontent.com/danielmiessler/SecLists/master/Discovery/Web-Content/common.txt" \
-  -o /usr/share/seclists/Discovery/Web-Content/common.txt
 ```
+
+---
+
+## CI/CD Pipeline
+
+`.github/workflows/blank.yml` runs a build stage (system dependencies, Go
+toolchain, Go security tools, WPScan, XSStrike, SecLists, `make` build) and a
+test stage exercising the compiled binary against test targets.
 
 ---
 
@@ -581,7 +464,8 @@ MIT — see [LICENSE](LICENSE).
 
 ## Disclaimer
 
-Sentinel is a security assessment tool designed for authorized penetration testing
-engagements. Users are responsible for complying with all applicable laws and obtaining
-explicit written authorization before testing any target systems. The developers assume
-no liability for misuse or damage caused by this tool.
+Sentinel is a security assessment tool designed for authorized penetration
+testing engagements. Users are responsible for complying with all applicable
+laws and obtaining explicit written authorization before testing any target
+systems. The developers assume no liability for misuse or damage caused by
+this tool.
