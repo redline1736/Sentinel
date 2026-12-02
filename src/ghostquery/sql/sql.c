@@ -1,11 +1,8 @@
-#include <unistd.h>
-#include <errno.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>   /* waitpid */
 #include <time.h>
 #include <ctype.h>
-#include <curl/curl.h>
 #include <fcntl.h>
 #include <dirent.h>
 #include <signal.h>

@@ -1,10 +1,7 @@
-
-#include <stdio.h>
-#include <string.h>
-#include <stdlib.h>
-
 #include "info.h"
-
+#include "../http/http.h"
+#include "../util/util.h"
+#include "../global.h"
 
 static int build_path(char *dest, size_t size,
                       const char *directory, const char *filename) {

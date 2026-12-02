@@ -1,7 +1,4 @@
-#include <unistd.h>
 #include <ctype.h>
-#include <errno.h>
-#include <curl/curl.h>
 
 #include "../../chrome/chrome.h"
 #include "../../util/util.h"

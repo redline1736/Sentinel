@@ -1,17 +1,15 @@
-#include <unistd.h>
 #include <signal.h>
-#include <errno.h>
 #include <time.h>
 #include <fcntl.h>
 #include <ctype.h>
-#include <stdlib.h>
 #include <pthread.h>
 #include <sys/wait.h>
 #include <sys/stat.h>
-#include <curl/curl.h>
 
 #include "prox.h"
 #include "../global.h"
+#include "../util/util.h"
+#include "../http/http.h"
 
 #define MAX_TOR_PROXIES      5
 #define SOCKS_BASE_PORT      9050
@@ -488,7 +486,7 @@ void kill_tor_processes(void) {
             pid_t r = waitpid(pid, NULL, WNOHANG);
             if (r == pid || (r < 0 && errno == ECHILD))
                 break;
-            usleep(100000);
+            sleep_ms(100);
         }
         kill(pid, SIGKILL);
         waitpid(pid, NULL, 0);

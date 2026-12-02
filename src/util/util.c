@@ -1,4 +1,3 @@
-#include <unistd.h>
 #include "util.h"
 #include "../prox/prox.h"
 #include "../global.h"
@@ -106,4 +105,11 @@ int get_value_from_file(const char *file, const char *key,
 bool contains(const char *haystack, const char *needle) {
     if (!haystack || !needle) return false;
     return strstr(haystack, needle) != NULL;
+}
+
+void sleep_ms(int milliseconds) {
+    usleep(milliseconds * 1000);
+}
+void sleep(int seconds) {
+    sleep_ms(seconds * 1000);
 }

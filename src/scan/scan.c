@@ -1,12 +1,8 @@
 #include <dirent.h>
 #include <pthread.h>
 #include <ctype.h>
-#include <strings.h>
 #include <time.h>
-#include <unistd.h>
 #include <sys/stat.h>
-#include <errno.h>
-#include <curl/curl.h>
 
 #include "scan.h"
 // Global includes
@@ -23,10 +19,9 @@
 #include "../ghostquery/gq.h"
 #include "../atlas/sub.h"
 #include "../headers/hdr.h"
+#include "../reconix/reconix.h"
 #include "../glassworm/gw.h"
 #include "../ghostquery/xss/xss.h"
-
-/* Prototypes for the ghostquery stages called from scan_url(). */
 #include "../ghostquery/sql/sql.h"
 #include "../ghostquery/openredirect/oprt.h"
 

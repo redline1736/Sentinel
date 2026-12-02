@@ -9,6 +9,7 @@ int  line_count(const char *file);
 int  find_string_in_file(const char *file, const char *string);
 bool contains(const char *haystack, const char *needle);
 void data_path(const char *rel, char *dst, size_t dstsz);
-
+void sleep_ms(int milliseconds);
+void sleep(int seconds);
 
 #endif

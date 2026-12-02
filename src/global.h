@@ -6,6 +6,7 @@
 #include <string.h>
 #include <stdbool.h>
 #include <errno.h>
+#include <unistd.h>
 
 #define G_DOMAIN_MAX
 #define G_DIR_MAX    1536

@@ -1,17 +1,16 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+
 #include <stdbool.h>
 #include <ctype.h>
-#include <errno.h>
 #include <time.h>
-#include <strings.h>
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <netdb.h>
-#include <curl/curl.h>
 
+#include "../global.h"
+#include "../util/util.h"
+#include "../http/http.h"
 #include "sub.h"
+
 
 /* ------------------------------------------------------------------ */
 /* Tunables                                                            */

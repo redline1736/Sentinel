@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <stdbool.h>
+#include <curl/curl.h>
 
 #define HTTP_HDR_MAX 16384
 

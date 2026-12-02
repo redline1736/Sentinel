@@ -1,17 +1,12 @@
-#include "../global.h"
 #include <curl/curl.h>
-#include <stdlib.h>
-#include <string.h>
-#include <strings.h>
 #include <ctype.h>
-#include <unistd.h>
 #include <pthread.h>
-#include <errno.h>
 #include <time.h>
 
 #include "http.h"
 #include "../prox/prox.h"
-
+#include "../util/util.h"
+#include "../global.h"
 /* ------------------------------------------------------------------ */
 /* Shared connection/DNS cache: the single biggest speed win.        */
 /* ------------------------------------------------------------------ */

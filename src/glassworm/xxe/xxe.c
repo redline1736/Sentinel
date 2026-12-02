@@ -1,7 +1,6 @@
 #include "../../global.h"
 #include "../../util/util.h"
 #include "../../http/http.h"
-#include <unistd.h>
 #include "xxe.h"
 
 /* resolve payload file: env override, install path, then repo-relative */

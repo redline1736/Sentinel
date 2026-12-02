@@ -1,22 +1,17 @@
-#include <unistd.h>
 #include <signal.h>
 #include <fcntl.h>
-#include <errno.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
-#include <curl/curl.h>
 #include <pthread.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
 #include "chrome.h"
-#include "../global.h"
 
+#include "../global.h"
+#include "../util/util.h"
+#include "../http/http.h"
 /* ============================================================================
  * Internal helpers
  * ============================================================================ */
