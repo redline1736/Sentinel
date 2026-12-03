@@ -384,7 +384,7 @@ static void scan_one_host(const char *base_url, const char *hostdir) {
     printf("[*] scanning host %s\n", base_url);
 
     /* 1. Reconix: fingerprint the host, write to hostdir/reconix.txt */
-    reconix(base_url, hostdir);
+    reconix_run(base_url, hostdir);
 
     /* 2. The homepage itself is a valid URL — give it its own folder. */
     printf("[*] Creating directory for %s\n", base_url);
