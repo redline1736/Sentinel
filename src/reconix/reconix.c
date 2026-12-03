@@ -20,10 +20,11 @@ struct thread_data {
 
 static void *enumerate(void *arg) {
     struct thread_data *td = (struct thread_data *)arg;
+    request r = {0};
     for (int i = 0; i < td->count; i++) {
         char url[buf_xxlarge];
         snprintf(url, sizeof(url), "%s/%s", td->target_url, td->words[i]);
-        int status = http_send_get(url);
+        int status = http_send_get(&r, url);
         if (status == 200) {
             pthread_mutex_lock(td->fp_mutex);
             fprintf(td->fp, "%s\n", url);
@@ -31,6 +32,7 @@ static void *enumerate(void *arg) {
             pthread_mutex_unlock(td->fp_mutex);
         }
         sleep_ms(100);  /* avoid overwhelming the target */
+        request_free(&r);
     }
     return NULL;
 }

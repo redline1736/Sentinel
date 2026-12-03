@@ -403,7 +403,7 @@ static void scan_one_host(const char *base_url, const char *hostdir) {
         return;
     }
 
-    char root[buf_xlarge];
+    char root[buf_large];
     url_root(base_url, root, sizeof(root));
 
     char line[buf_xxxlarge];
@@ -432,7 +432,7 @@ static void scan_one_host(const char *base_url, const char *hostdir) {
             snprintf(url, sizeof(url), "%s/%s", root, p);
 
         /* slug from the part after the root: /admin/login.php -> admin_login_php */
-        char slug[buf_xxxlarge];
+        char slug[buf_xxlarge];
         url_slug(url, root, slug, sizeof(slug));
 
         char urldir[buf_xxxlarge];
@@ -505,7 +505,7 @@ void scanning(char *target_url) {
         }
 
         /* probe https, fall back to http */
-        char base_url[buf_xxlarge];
+        char base_url[buf_xlarge];
         snprintf(base_url, sizeof(base_url), "https://%s", host);
 
         request root_req = {0};
