@@ -28,9 +28,10 @@ static int send_payload(const char *target_url, const char *payload_name,
 
     request r = {0};
     int rc = http_send_post(&r, target_url, true, path, false, NULL);      /* raw application/xml */
-    if (rc == 0)
+    if (rc == 0){
         fprintf(stderr, "[xxe] failed to send XML payload to %s\n", target_url);
         return 1;
+    }
         
     int verdict = 0;
     if (rc != 0) {
@@ -66,9 +67,10 @@ static int check_xml(char *target_url) {
 
     request r = {0};
     int rc = http_send_post(&r, target_url, true, path, false, NULL);
-    if (rc == 0)
+    if (rc == 0){
         fprintf(stderr, "[xxe] failed to send XML payload to %s\n", target_url);
         return 1;
+    }
 
     int verdict;
     if (rc == 0)            verdict = -1;                 /* transport failure */

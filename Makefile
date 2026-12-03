@@ -17,6 +17,7 @@ SRCS = src/main.c \
        src/scan/scan.c \
        src/http/http.c \
        src/recon/info.c \
+       src/reconix/reconix.c \
        src/chrome/chrome.c \
        src/deepblue/deepblue.c \
        src/atlas/sub.c \
