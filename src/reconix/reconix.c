@@ -35,7 +35,7 @@ static void *enumerate(void *arg) {
     return NULL;
 }
 
-int reconix_run(char *target_url) {
+int reconix_run(char *target_url, char *hostdir) {
     FILE *fp = fopen(wordlist_path, "r");
     if (!fp) {
         fprintf(stderr, "[-] Failed to open wordlist: %s\n", wordlist_path);
@@ -43,7 +43,7 @@ int reconix_run(char *target_url) {
     }
 
     char path[buf_xlarge];
-    snprintf(path, sizeof(path), "%s/reconix.txt", g.dir);
+    snprintf(path, sizeof(path), "%s/reconix.txt", hostdir);
 
     /* Load whole wordlist first */
     static char words[MAX_LINES][buf_medium];

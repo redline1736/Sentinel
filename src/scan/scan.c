@@ -146,14 +146,9 @@ static void *wpscan_thread(void *arg) {
 
     printf("[+] Running wpscan on %s\n", host);
 
+    /* wpscan output lives beside the host's results */
     char outfile[buf_xxlarge];
-    snprintf(outfile, sizeof(outfile), "%s/wpscan.txt", g.dir);
-    /* wpscan output lives beside the host's gobuster results */
-
-    char hostpath[buf_xxlarge];
-    snprintf(hostpath, sizeof(hostpath), "%s/%s", g.dir, host);
-
-    snprintf(outfile, sizeof(outfile), "%s/wpscan.txt", hostpath);
+    snprintf(outfile, sizeof(outfile), "%s/%s/wpscan.txt", g.dir, host);
 
     char url[buf_xxlarge];
     snprintf(url, sizeof(url), "https://%s", host);
@@ -298,6 +293,20 @@ static int parse_gobuster_line(const char *line, const char *root,
     return (n > 0 && (size_t)n < outsz);
 }
 
+/* ---------- environment-host filter ---------- */
+
+/* True if host starts with a non-production (env) prefix. */
+static int is_env_host(const char *h) {
+    static const char *prefixes[] = {
+        "dev", "staging", "api", "test", "qa", "uat", "admin",
+        "beta", "internal", "sandbox", "demo", "old", "legacy", NULL
+    };
+    for (int i = 0; prefixes[i]; i++)
+        if (strncmp(h, prefixes[i], strlen(prefixes[i])) == 0)
+            return 1;
+    return 0;
+}
+
 /* ---------- subdomain enumeration ---------- */
 
 void subdomain() {
@@ -347,73 +356,6 @@ void subdomain() {
     printf("[+] Subdomain enumeration complete.\n");
 }
 
-/* ---------- gobuster ---------- */
-
-/* Runs gobuster on base_url. Raw output stays in the host folder;
- * every valid discovered path is also written as an absolute URL to
- * gobuster_urls.txt — one URL folder will be created per line. */
-static void gobuster_run(const char *base_url, const char *hostdir) {
-    char rawfile[buf_xxxlarge];
-    char urlfile[buf_xxxlarge];
-
-    snprintf(rawfile, sizeof(rawfile), "%s/gobuster.txt",      hostdir);
-    snprintf(urlfile, sizeof(urlfile), "%s/gobuster_urls.txt", hostdir);
-
-    char *args[] = {
-        "gobuster", "dir",
-        "-u", (char *)base_url,
-        "-w", (char *)GOBUSTER_WORDLIST,
-        "-o", rawfile,
-        "-q",
-        "-t", "20",
-        "--no-error",
-        "--timeout", "10s",
-        NULL
-    };
-
-    printf("[+] Running gobuster on %s\n", base_url);
-
-    int rc = run_tool(args);      /* proxychains-aware when a proxy mode is set */
-    if (rc != 0)
-        printf("[!] gobuster failed on %s with code %d\n", base_url, rc);
-
-    FILE *in = fopen(rawfile, "r");
-    if (!in) {
-        fprintf(stderr, "[!] gobuster produced no output file for %s\n", base_url);
-        return;
-    }
-
-    FILE *out = fopen(urlfile, "w");
-    if (!out) {
-        fclose(in);
-        fprintf(stderr, "[!] cannot write %s\n", urlfile);
-        return;
-    }
-
-    char root[buf_xlarge];
-    url_root(base_url, root, sizeof(root));
-
-    char line[buf_xxxlarge];
-    char url[buf_xxlarge];
-    int  n = 0;
-
-    while (fgets(line, sizeof(line), in)) {
-        if (!parse_gobuster_line(line, root, url, sizeof(url)))
-            continue;
-        if (is_asset_url(url))
-            continue;
-        fprintf(out, "%s\n", url);
-        n++;
-    }
-    fclose(in);
-    fclose(out);
-
-    if (n > 0)
-        dedupe_file(urlfile);
-
-    printf("[+] gobuster: %d valid URL(s) -> %s\n", n, urlfile);
-}
-
 /* ---------- per-URL scan ---------- */
 
 /* One URL through ghostquery -> glassworm -> headers.
@@ -436,15 +378,13 @@ static void scan_url(const char *url, const char *urldir) {
     header(url, urldir);                     /* security headers            */
 }
 
+/* ---------- per-host scan ---------- */
 
-static void scan_one_host(const char *base_url, const char *hostdir)
-{
+static void scan_one_host(const char *base_url, const char *hostdir) {
     printf("[*] scanning host %s\n", base_url);
 
-
-    /* 1. gobuster is the only thing that writes into the host folder. */
-    printf("[*] gobuster on %s\n", base_url);
-    gobuster_run(base_url, hostdir);
+    /* 1. Reconix: fingerprint the host, write to hostdir/reconix.txt */
+    reconix(base_url, hostdir);
 
     /* 2. The homepage itself is a valid URL — give it its own folder. */
     printf("[*] Creating directory for %s\n", base_url);
@@ -452,14 +392,14 @@ static void scan_one_host(const char *base_url, const char *hostdir)
     snprintf(rootdir, sizeof(rootdir), "%s/root", hostdir);
     scan_url(base_url, rootdir);
 
-    /* 3. Loop: every gobuster URL gets its own folder + scan results. */
-    printf("[*] scanning gobuster URLs for %s\n", base_url);
+    /* 3. Loop: every Reconix URL gets its own folder + scan results. */
+    printf("[*] scanning Reconix URLs for %s\n", base_url);
     char urls_path[buf_xxxlarge];
-    snprintf(urls_path, sizeof(urls_path), "%s/gobuster_urls.txt", hostdir);
+    snprintf(urls_path, sizeof(urls_path), "%s/reconix.txt", hostdir);
 
     FILE *fp = fopen(urls_path, "r");
     if (!fp) {
-        printf("[*] no gobuster URLs for %s — homepage only\n", base_url);
+        printf("[*] no Reconix URLs for %s — homepage only\n", base_url);
         return;
     }
 
@@ -467,53 +407,52 @@ static void scan_one_host(const char *base_url, const char *hostdir)
     url_root(base_url, root, sizeof(root));
 
     char line[buf_xxxlarge];
-    int  idx = 0, total = 0;
+    int count = 0;
 
     while (fgets(line, sizeof(line), fp)) {
-        size_t l = strlen(line);
-        while (l && (line[l - 1] == '\n' || line[l - 1] == '\r'))
-            line[--l] = '\0';
-        if (l) total++;
-    }
-    rewind(fp);
+        /* strip trailing newline */
+        line[strcspn(line, "\r\n")] = '\0';
 
-    while (fgets(line, sizeof(line), fp)) {
-        size_t l = strlen(line);
-        while (l && (line[l - 1] == '\n' || line[l - 1] == '\r'))
-            line[--l] = '\0';
-        if (l == 0)
+        /* skip blank / whitespace-only lines */
+        char *p = line;
+        while (*p == ' ' || *p == '\t')
+            p++;
+        if (!*p)
             continue;
 
-        if (!strcmp(line, base_url))      /* homepage already scanned as root/ */
-            continue;
+        /* reconix.txt may hold absolute URLs or bare paths — normalize
+         * against the scheme://host root so scan_url always gets an
+         * absolute URL. */
+        char url[buf_xxxlarge];
+        if (!strncmp(p, "http://", 7) || !strncmp(p, "https://", 8))
+            snprintf(url, sizeof(url), "%s", p);
+        else if (p[0] == '/')
+            snprintf(url, sizeof(url), "%s%s", root, p);
+        else
+            snprintf(url, sizeof(url), "%s/%s", root, p);
 
-        if (idx >= MAX_SCAN_URLS) {
-            printf("[!] MAX_SCAN_URLS (%d) reached — %d URL(s) skipped on %s\n",
-                   MAX_SCAN_URLS, total - idx, base_url);
+        /* slug from the part after the root: /admin/login.php -> admin_login_php */
+        char slug[buf_xxxlarge];
+        url_slug(url, root, slug, sizeof(slug));
+
+        char urldir[buf_xxxlarge];
+        snprintf(urldir, sizeof(urldir), "%s/url_%s", hostdir, slug);
+        scan_url(url, urldir);
+
+        count++;
+        if (count >= MAX_SCAN_URLS) {
+            printf("[!] hit URL cap (%d) for %s — stopping\n", MAX_SCAN_URLS, base_url);
             break;
         }
-
-        char slug[buf_small];
-        char urldir[buf_xxxlarge];
-
-        url_slug(line, root, slug, sizeof(slug));
-        snprintf(urldir, sizeof(urldir), "%s/%s", hostdir, slug);
-
-        idx++;
-        printf("  [%d/%d]\n", idx, total);
-        printf("  [url] %s\n", line);
-        printf("  [dir] %s\n", urldir);
-        scan_url(line, urldir);
     }
 
     fclose(fp);
-    printf("[*] done with %s — %d URL folder(s)\n", base_url, idx + 1);
+    printf("[*] done with %s — %d URL folder(s) incl. root\n", base_url, count + 1);
 }
 
 /* ---------- live.txt driver ---------- */
 
-void scanning(char *target_url)
-{
+void scanning(char *target_url) {
     /* --scan-url mode: no gobuster, no subdomain folders. The single URL's
      * ghostquery / glassworm / headers results go straight into g.dir. */
     if (g.urlscan && !g.sitescan) {
@@ -549,28 +488,14 @@ void scanning(char *target_url)
 
         char host[buf_large];
         url_to_host(line, host, sizeof(host));
-        
-        if (!g.fast){
-            if (strncmp(host, "dev", 3) != 0 ||
-                strncmp(host, "staging", 7) != 0 ||
-                strncmp(host, "api", 3) != 0 ||
-                strncmp(host, "test", 4) != 0 ||
-                strncmp(host, "qa", 2) != 0 ||
-                strncmp(host, "uat", 3) != 0 ||
-                strncmp(host, "admin", 5) != 0 ||
-                strncmp(host, "beta", 4) != 0 ||
-                strncmp(host, "internal", 8) != 0 ||
-                strncmp(host, "sandbox", 7) != 0 ||
-                strncmp(host, "demo", 4) != 0 ||
-                strncmp(host, "old", 3) != 0 ||
-                strncmp(host, "legacy", 6) != 0)
-            {
-                printf("[*] skipping %s (production host)\n", host);
-                continue;
-            }
-        }
         if (!host[0])
             continue;
+
+        /* --fast-scan only scans non-production (env) hosts */
+        if (!g.fast && !is_env_host(host)) {
+            printf("[*] skipping %s (production host)\n", host);
+            continue;
+        }
 
         char hostdir[2400];
         snprintf(hostdir, sizeof(hostdir), "%s/%s", g.dir, host);
@@ -591,27 +516,23 @@ void scanning(char *target_url)
                 continue;
             }
         }
-        if (!g.fast){
-            int is_api = check_api(&root_req, host, g.domain);
-            request_free(&root_req);
-            printf("[*] %s is %s an API endpoint\n", base_url, is_api == 1 ? "" : "not");
-            
-            if (is_api == 1) {
-                char apifile[2600];
-                snprintf(apifile, sizeof(apifile), "%s/api.txt", hostdir);
-                FILE *af = fopen(apifile, "a");
-                if (af) {
-                    fprintf(af, "%s\n", base_url);
-                    fclose(af);
-                }
-                printf("[+] API endpoint: %s\n", base_url);
-            } else {
-                scan_one_host(base_url, hostdir);
-            }
-        }
 
- 
-        scan_one_host(base_url, hostdir);
+        int is_api = check_api(&root_req, host, g.domain);
+        request_free(&root_req);
+        printf("[*] %s is %s an API endpoint\n", base_url, is_api == 1 ? "" : "not");
+
+        if (is_api == 1) {
+            char apifile[2600];
+            snprintf(apifile, sizeof(apifile), "%s/api.txt", hostdir);
+            FILE *af = fopen(apifile, "a");
+            if (af) {
+                fprintf(af, "%s\n", base_url);
+                fclose(af);
+            }
+            printf("[+] API endpoint: %s\n", base_url);
+        } else {
+            scan_one_host(base_url, hostdir);
+        }
     }
 
     fclose(fp);
@@ -721,9 +642,12 @@ static int analyze_dir(const char *dirpath) {
     fp = fopen(gobuster, "r");
     if (fp) {
         while (fgets(line, sizeof(line), fp)) {
-            if (strstr(line, "Status: 2") ||
-                strstr(line, "Status: 4") ||
-                strstr(line, "Status: 5"))
+            if (strstr(line, "Status: 2") ||   /* 2xx */
+                strstr(line, "Status: 301") ||
+                strstr(line, "Status: 302") ||
+                strstr(line, "Status: 307") ||
+                strstr(line, "Status: 401") ||
+                strstr(line, "Status: 403"))
             {
                 fprintf(out, "[GOBUSTER] %s", line);
                 findings++;
@@ -825,7 +749,8 @@ int run(char *url) {
 
     int rc = 0;
 
-    pthread_t threads[buf_medium];
+    pthread_t threads[256];
+    int thread_cap = (int)(sizeof(threads) / sizeof(threads[0]));
     int thread_count = 0;
 
     DIR *dir = opendir(g.dir);
@@ -858,11 +783,8 @@ int run(char *url) {
                 strstr(r.body, "/wp-json") ||
                 strstr(r.body, "Generator: WordPress"))
                 wordpress = true;
-
-            free(r.body);
-            r.body = NULL;
-            r.body_len = 0;
         }
+        request_free(&r);   /* always free — headers/body, success or not */
 
         if (!wordpress)
             continue;
@@ -873,7 +795,7 @@ int run(char *url) {
         if (!host)
             continue;
 
-        if (thread_count < 256) {
+        if (thread_count < thread_cap) {
             if (pthread_create(&threads[thread_count], NULL,
                                wpscan_thread, host) == 0) {
                 thread_count++;
@@ -881,8 +803,8 @@ int run(char *url) {
                 free(host);
             }
         } else {
-            fprintf(stderr, "[!] thread cap (256) reached — "
-                            "skipping wpscan on %s\n", entry->d_name);
+            fprintf(stderr, "[!] thread cap (%d) reached — "
+                            "skipping wpscan on %s\n", thread_cap, entry->d_name);
             free(host);
         }
     }

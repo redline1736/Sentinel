@@ -110,6 +110,3 @@ bool contains(const char *haystack, const char *needle) {
 void sleep_ms(int milliseconds) {
     usleep(milliseconds * 1000);
 }
-void sleep(int seconds) {
-    sleep_ms(seconds * 1000);
-}
