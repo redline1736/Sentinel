@@ -617,16 +617,16 @@ int xss_run(char *url, char *path, char *report_dir) {
     if (g.sitescan) {
         char reconix_path[buf_xxlarge];
         snprintf(reconix_path, sizeof(reconix_path), "%s/reconix.txt", hostdir);
-        char *sf_args[] = {"/usr/bin/sentinel/ghostquery/xss/xss.py", "target", url, "output_dir", urldir, "--reconix", reconix_path, NULL};
+        char *sf_args[] = {"/usr/bin/sentinel/ghostquery/xss/xss.py", "target", url,
+                           "output_dir", urldir, "--reconix", reconix_path, NULL};
         int rc = run_tool(sf_args);
-        if (rc != 0) printf("[!] xss.py failed with code %d\n", rc);   
-
+        if (rc != 0) printf("[!] xss.py failed with code %d\n", rc);
     } else if (g.urlscan && !g.sitescan) {
-        char reconix_path[buf_xxlarge];
-        snprintf(reconix_path, sizeof(reconix_path), "%s/reconix.txt", hostdir);
-        char *sf_args[] = {"/usr/bin/sentinel/ghostquery/xss/xss.py", "target", url, "output_dir", urldir, NULL};
+        /* no sitescan -> no reconix.txt; let xss.py scan the raw target URL */
+        char *sf_args[] = {"/usr/bin/sentinel/ghostquery/xss/xss.py", "target", url,
+                           "output_dir", urldir, NULL};
         int rc = run_tool(sf_args);
-        if (rc != 0) printf("[!] xss.py failed with code %d\n", rc);   
+        if (rc != 0) printf("[!] xss.py failed with code %d\n", rc);
     }
     printf("[xss_run] XSS scanning complete.\n");
     return 0;
@@ -721,13 +721,18 @@ int nuclei_run(char *url, char *path) {
         "-l", targets_path,
         "-o", nuclei_out,
         "-silent",
-        "-tags", "xss,sqli,ssrf,lfi,rce,redirect,injection,open-redirect",
-        "-severity", "critical,high,medium,low",
+        "-tags", "xss,sqli,ssrf,lfi,rce,redirect,injection,open-redirect,cve,exposure,token,misconfig,graphql",
+        "-severity", "critical,high,medium,low,info",
         "-type", "http",
         "-etags", "dos,intrusive",
         "-c", "50",
+        "-rl", "150",                  /* rate limit: requests/sec, be kind to the target */
+        "-bs", "25",                   /* bulk size for host-level templates */
         "-timeout", "5",
         "-retries", "1",
+        "-max-host-error", "10",       /* skip host after 10 consecutive errors */
+        "-stats",                      /* progress stats */
+        "-ni",                         /* disable info-generating non-template errors (less noise) */
         "-dast",
         NULL
     };

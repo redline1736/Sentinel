@@ -22,6 +22,7 @@ static void *enumerate(void *arg) {
     struct thread_data *td = (struct thread_data *)arg;
     request r = {0};
     for (int i = 0; i < td->count; i++) {
+        request r = {0};
         char url[buf_xxlarge];
         snprintf(url, sizeof(url), "%s/%s", td->target_url, td->words[i]);
         int status = http_send_get(&r, url);
@@ -34,6 +35,7 @@ static void *enumerate(void *arg) {
         sleep_ms(100);  /* avoid overwhelming the target */
         request_free(&r);
     }
+    
     return NULL;
 }
 
