@@ -332,17 +332,16 @@ static void scan_url(const char *url, const char *urldir, const char *hostdir) {
         fprintf(stderr, "[!] cannot create %s: %s\n", urldir, strerror(errno));
         return;
     }
-    char reconix_path[buf_xxlarge];
-    snprintf(reconix_path, sizeof(reconix_path), "%s/reconix.txt", hostdir);
 
-    printf("  [url] %s\n", url);
+    printf("[xss] Url: %s\n", url);
 
     sql_run(url, (char *)urldir);            /* ghostquery: sqlmap pass     */
     openredirect_run(url, (char *)urldir);   /* ghostquery: open redirects  */
-    if (g.xss)
+    if (g.xss) {
         xss_run(url, (char *)urldir, (char *)urldir); /* ghostquery: XSS     */
         nuclei_run(url, (char *)urldir);         /* ghostquery: nuclei pass     */
-        char *sf_args[] = {"/usr/bin/sentinel/ghostquery/xss/xss.py", "target", url, "output_dir", urldir, "--reconix", reconix_path, NULL};
+    }
+
     glassworm_run(url, urldir);              /* glassworm: CSRF + GraphQL   */
     header(url, urldir);                     /* security headers            */
 }

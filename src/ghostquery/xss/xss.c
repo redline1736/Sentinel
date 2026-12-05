@@ -614,6 +614,18 @@ int xss_run(char *url, char *path, char *report_dir) {
     printf("[xss_run] Mirroring findings into %s/xss.txt\n", report_dir);
     mirror_xss_findings(path, report_dir);
 
+    if (g.sitescan){
+        char reconix_path[buf_xxlarge];
+        snprintf(reconix_path, sizeof(reconix_path), "%s/reconix.txt", hostdir);
+        char *sf_args[] = {"/usr/bin/sentinel/ghostquery/xss/xss.py", "target", url, "output_dir", urldir, "--reconix", reconix_path, NULL};
+        int rc = run_tool(sf_args);
+        if (rc != 0) printf("[!] xss.py failed with code %d\n", rc);   
+
+    } else if (g.urlscan && !g.sitescan){
+        char *sf_args[] = {"/usr/bin/sentinel/ghostquery/xss/xss.py", "target", url, "output_dir", urldir, NULL};
+        int rc = run_tool(sf_args);
+        if (rc != 0) printf("[!] xss.py failed with code %d\n", rc);   
+    }
     printf("[xss_run] XSS scanning complete.\n");
     return 0;
 }
