@@ -580,7 +580,6 @@ int xss_run(char *url, char *path, char *hostdir) {
         fprintf(stderr, "xss_run: invalid arguments\n");
         return 1;
     }
-    if (!report_dir) report_dir = path;
 
     printf("[xss_run] Finding reflecting parameters...\n");
     if (find_param_reflecting(url, path) != 0)

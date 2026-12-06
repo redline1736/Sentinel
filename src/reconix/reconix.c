@@ -20,7 +20,6 @@ struct thread_data {
 
 static void *enumerate(void *arg) {
     struct thread_data *td = (struct thread_data *)arg;
-    request r = {0};
     for (int i = 0; i < td->count; i++) {
         request r = {0};
         char url[buf_xxlarge];
