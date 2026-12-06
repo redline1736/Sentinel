@@ -96,8 +96,13 @@ static int recv_until_id(chrome *c, int id, const char *needle,
         if (n == 0) { usleep(per_frame_usleep); continue; }
 
         buf[n] = '\0';
-        if (strstr(buf, idneedle) && (!needle || strstr(buf, needle)))
-            return 1;
+
+        /* The frame answering *this* request is the result: either it carries
+         * the needle (hit) or it does not (a definitive miss). The old loop
+         * kept polling the full max_frames budget after a miss, which was the
+         * single largest per-payload cost in the XSS pipeline. */
+        if (strstr(buf, idneedle))
+            return (!needle || strstr(buf, needle)) ? 1 : 0;
     }
     return 0;
 }
@@ -536,6 +541,9 @@ int handle_dialogs(chrome *c, int max_polls) {
 
 /* ============================================================================
  * Marker probe — retries so navigation races don't cause misses.
+ *
+ * Two attempts is enough: the first round trip now returns the page's actual
+ * answer instead of no answer, so a second try only covers a genuine race.
  * ============================================================================ */
 
 int probe_runtime_marker(chrome *c) {
@@ -547,11 +555,11 @@ int probe_runtime_marker(chrome *c) {
         "\"expression\":\"window.__gq_xss===1\","
         "\"returnByValue\": true}}";
 
-    for (int attempt = 0; attempt < 6; attempt++) {
+    for (int attempt = 0; attempt < 2; attempt++) {
         if (ws_send(c, cmd) != 0) return 1;
         int found = recv_until_id(c, 77, "\"value\":true", 200, 5000);
         if (found == 1) return 0;
-        usleep(80000);
+        usleep(40000);
     }
     return 1;
 }

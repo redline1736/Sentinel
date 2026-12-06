@@ -3,6 +3,7 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <ctype.h>
+#include <stdlib.h>
 #include <fcntl.h>
 #include <dirent.h>
 #include <signal.h>
@@ -21,6 +22,40 @@
 
 /* One thread, one chrome port. */
 #define CHROME_PORT 9222
+
+/* Pacing defaults. Override per run via the environment:
+ *     SENTINEL_XSS_DELAY_MS         spacing between param probes (0 = off)
+ *     SENTINEL_XSS_PAYLOAD_DELAY_MS spacing between payload navigations (0 = off)
+ */
+#define XSS_DELAY_DEFAULT_MS         200
+#define XSS_PAYLOAD_DELAY_DEFAULT_MS   0
+
+
+/* ============================================================================
+ * Pacing / rate-limit helpers
+ *
+ * Historically the only "delay" in the XSS pipeline was Chrome round-trip
+ * latency: find_param_reflecting() fired every param probe back to back and
+ * the payload loop navigated twice per payload. That felt slow AND bursted
+ * the target. These helpers give real, tunable spacing.
+ * ============================================================================ */
+
+static int env_delay_ms(const char *name, int dflt) {
+    const char *v = getenv(name);
+    if (!v || !*v) return dflt;
+
+    char *end = NULL;
+    long parsed = strtol(v, &end, 10);
+    if (!end || *end != '\0' || parsed < 0 || parsed > 60000) {
+        fprintf(stderr, "[pacing] ignoring bad %s='%s' (want 0..60000)\n", name, v);
+        return dflt;
+    }
+    return (int)parsed;
+}
+
+static void pace_ms(int ms) {
+    if (ms > 0) usleep((useconds_t)ms * 1000);
+}
 
 
 /* ============================================================================
@@ -314,6 +349,9 @@ static void free_lines(char **lines, int n) {
 
 /* ============================================================================
  * Find Reflecting Parameters (HTTP pre-pass)
+ *
+ * Pacing: sleeps between probes only (never before the first or after the
+ * last), and backs off once if the target answers 429/503.
  * ============================================================================ */
 
 int find_param_reflecting(char *url, char *path) {
@@ -368,9 +406,16 @@ int find_param_reflecting(char *url, char *path) {
         return 1;
     }
 
+    const int delay_ms = env_delay_ms("SENTINEL_XSS_DELAY_MS", XSS_DELAY_DEFAULT_MS);
+
     printf("[find_param_reflecting] probing %d params against %s\n", nparams, url);
+    printf("[find_param_reflecting] pacing: %d ms between requests%s\n",
+           delay_ms, delay_ms == 0 ? " (disabled)" : "");
 
     for (i = 0; i < nparams; i++) {
+        /* Pace between probes, not after the last one. */
+        if (i > 0) pace_ms(delay_ms);
+
         if (!build_param_url(full_url, sizeof(full_url), url, params[i], "asdasda")) {
             fprintf(stderr, "[find_param_reflecting] URL too long for '%s'\n", params[i]);
             continue;
@@ -378,7 +423,25 @@ int find_param_reflecting(char *url, char *path) {
 
         request *cur = &r[i];
 
-        if (gq_http_send(cur, full_url)) {
+        int sent = gq_http_send(cur, full_url);
+
+        /* Adaptive backoff: believe the target the first time it says
+         * "slow down". One retry only, so a hostile 429 can't stall us. */
+        if (sent && (cur->code == 429 || cur->code == 503)) {
+            int backoff = delay_ms > 0 ? delay_ms * 4 : 800;
+
+            printf("[find_param_reflecting] %s -> HTTP %d, backing off %d ms\n",
+                   params[i], cur->code, backoff);
+
+            if (cur->filename[0]) {
+                safe_remove(cur->filename);
+                cur->filename[0] = '\0';
+            }
+            pace_ms(backoff);
+            sent = gq_http_send(cur, full_url);
+        }
+
+        if (sent) {
             if (cur->code >= 200 && cur->code < 400 && cur->filename[0]) {
                 size_t blen = 0;
                 char *body = slurp_file(cur->filename, &blen);
@@ -495,9 +558,15 @@ static void xss_scan(const char *tag, char *url, char *path,
     }
     printf("[%s] Chrome initialized\n", tag);
 
+    const int payload_delay_ms =
+        env_delay_ms("SENTINEL_XSS_PAYLOAD_DELAY_MS", XSS_PAYLOAD_DELAY_DEFAULT_MS);
+
     /* --- main scan loop --- */
     int total_tested = 0, total_confirmed = 0;
     char full_url[MAX_URL_LEN];
+
+    printf("[%s] %d reflecting param(s) x %d payload(s) = %d requests\n",
+           tag, nparams, npayloads, nparams * npayloads);
 
     for (int pi = 0; pi < nparams; pi++) {
         const char *param = params[pi];
@@ -509,18 +578,31 @@ static void xss_scan(const char *tag, char *url, char *path,
                                  url, param, escaped[k]))
                 continue;
 
+            /* Optional spacing between navigations, for targets that
+             * throttle the headless browser too. Off by default. */
+            if (total_tested > 0) pace_ms(payload_delay_ms);
+
             int event_type = event_types[k];
             int confirmed  = 0;
 
+            /* One navigation. detect_xss() already runs the full
+             * dialog -> marker -> dismiss -> event-dispatch ladder, so a
+             * second navigate to the identical URL mostly duplicated work. */
             if (navigate_to(&c, full_url) == 0) {
-                usleep(150000);
-                if (detect_xss(&c, 15, event_type) == 0)
+                usleep(60000);
+                if (detect_xss(&c, 10, event_type) == 0)
                     confirmed = 1;
-            }
-            if (!confirmed && navigate_to(&c, full_url) == 0) {
-                usleep(300000);
-                if (detect_xss(&c, 20, event_type) == 0)
-                    confirmed = 1;
+
+                /* Interaction payloads (onclick/onmouseover/...) only fire
+                 * after synthetic events, which can race the first paint.
+                 * Those, and only those, get one extra navigation. */
+                if (!confirmed && event_type != XSS_INTERACT_NONE) {
+                    if (navigate_to(&c, full_url) == 0) {
+                        usleep(120000);
+                        if (detect_xss(&c, 10, event_type) == 0)
+                            confirmed = 1;
+                    }
+                }
             }
 
             total_tested++;
