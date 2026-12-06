@@ -338,7 +338,7 @@ static void scan_url(const char *url, const char *urldir, const char *hostdir) {
     sql_run(url, (char *)urldir);            /* ghostquery: sqlmap pass     */
     openredirect_run(url, (char *)urldir);   /* ghostquery: open redirects  */
     if (g.xss) {
-        xss_run(url, (char *)urldir, (char *)urldir); /* ghostquery: XSS     */
+        xss_run(url, (char *)urldir, (char *)urldir, (char *)hostdir); /* ghostquery: XSS     */
         nuclei_run(url, (char *)urldir);         /* ghostquery: nuclei pass     */
     }
 
