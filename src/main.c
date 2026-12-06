@@ -29,8 +29,6 @@ static void print_usage(const char *prog) {
     printf("  %s <outdir> --xxe-only  <url>    [flags]   XXE analysis only\n", prog);
     printf("  %s <outdir> -sub        <domain> [flags]   subdomain enumeration only\n", prog);
     printf("  %s <outdir> --full-scan <domain> [flags]   full pipeline on a domain\n", prog);
-    printf("  %s <outdir> --url       <target_url>        alias of --scan-url\n", prog);
-    printf("  %s <outdir> --gobuster  <gobuster_dir>      (planned; not wired yet)\n", prog);
     printf("\n");
     printf("  With a full <outdir> <mode> <arg> invocation the built-in SDL3\n");
     printf("  GUI starts, prefilled with outdir, target and scan type, and\n");
@@ -62,8 +60,6 @@ static void print_usage(const char *prog) {
     printf("  %s output --xss-only https://example.com/login.php?u=1 --no-ui\n", prog);
     printf("  %s output --csrf-only https://example.com/login\n", prog);
     printf("  %s output --xxe-only https://example.com/api/xml\n", prog);
-    printf("  %s output --url https://example.com/graphql\n", prog);
-    printf("  %s output --gobuster ~/gobuster/\n", prog);
 }
 
 /* ---------------- helpers ---------------- */

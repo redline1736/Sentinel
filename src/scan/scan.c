@@ -374,7 +374,7 @@ static void scan_one_host(char *base_url, char *hostdir) {
     char root[buf_large];
     url_root(base_url, root, sizeof(root));
 
-    char line[buf_xxxlarge];
+    char line[buf_large];
     int count = 0;
 
     while (fgets(line, sizeof(line), fp)) {
@@ -464,7 +464,7 @@ void scanning(char *target_url) {
             continue;
         }
 
-        char hostdir[2400];
+        char hostdir[buf_xxlarge];
         snprintf(hostdir, sizeof(hostdir), "%s/%s", g.dir, host);
         if (mkdir(hostdir, 0755) != 0 && errno != EEXIST) {
             fprintf(stderr, "[!] mkdir %s: %s\n", hostdir, strerror(errno));

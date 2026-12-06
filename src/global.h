@@ -8,8 +8,7 @@
 #include <errno.h>
 #include <unistd.h>
 
-#define G_DIR_MAX    1536
-#define G_PROXY_MAX  (G_DIR_MAX)
+
 
 #define buf_xxsmall 32
 #define buf_xsmall  64
@@ -22,7 +21,7 @@
 
 struct global {
     char domain[buf_large];
-    char dir[G_DIR_MAX];
+    char dir[buf_xlarge];
     bool full;
     bool fast;         /* true: --fast-scan mode (skip some steps in the pipeline) */
     bool xss;
@@ -32,7 +31,7 @@ struct global {
     bool proxy;        /* true when any proxy path is active */
     bool tor;          /* true specifically for the Tor pool */
     int  proxy_mode;   /* PROXY_NONE / PROXY_TOR / PROXY_CUSTOM / PROXY_ELITE */
-    char proxy_list[G_PROXY_MAX]; /* path to user proxy file (PROXY_CUSTOM) */
+    char proxy_list[buf_xlarge]; /* path to user proxy file (PROXY_CUSTOM) */
     char target[buf_xlarge];     /* target host for --scan-url / --scan-site */
 };
 
