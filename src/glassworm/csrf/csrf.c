@@ -548,7 +548,7 @@ static int load_token_from_report(const char *report,
                                   char *jar,    size_t jarsz) {
     FILE *fp = fopen(report, "r");
     if (!fp) return 0;
-    char line[buf_xxxlarge];
+    char line[buf_xxlarge];
     int have_tok = 0, have_name = 0, have_src = 0;
     while (fgets(line, sizeof(line), fp)) {
         char *nl = strchr(line, '\n'); if (nl) *nl = '\0';
@@ -609,8 +609,8 @@ int csrf_validate(const char *url, const char *output_dir) {
         return -1;
     }
 
-    char token[buf_xxlarge] = {0}, name[buf_medium] = {0};
-    char source[buf_xxsmall] = {0}, scan_jar[buf_xxlarge] = {0};
+    char token[buf_xxxlarge] = {0}, name[buf_xxxlarge] = {0};
+    char source[buf_xxxlarge] = {0}, scan_jar[buf_xxxlarge] = {0};
     if (!load_token_from_report(report, token, sizeof(token),
                                 name, sizeof(name),
                                 source, sizeof(source),

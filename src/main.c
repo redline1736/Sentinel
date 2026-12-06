@@ -295,7 +295,7 @@ static int run_headless(int argc, char *argv[], const char *mode) {
     } else if (strcmp(mode, "--csrf-only") == 0) {
         rc = csrf(g.target, g.dir);
     } else if (strcmp(mode, "--xss-only") == 0) {
-        rc = xss_run(g.target, g.dir, g.dir);
+        rc = xss_run(g.target, g.dir, NULL);
     }
     else if (strcmp(mode, "--scan-url") == 0 || strcmp(mode, "--url") == 0) {
         /* M3: --url is an alias of --scan-url (identical behavior) */
@@ -311,13 +311,7 @@ static int run_headless(int argc, char *argv[], const char *mode) {
         write_live(g.domain);
         rc = run(NULL);
     }
-    else if (strcmp(mode, "--gobuster") == 0) {
-        /* explicit so the accepted mode can't silently do nothing;
-         * wire this to the gobuster-ingest entry in scan.c when built */
-        fprintf(stderr, "[-] --gobuster mode is not wired to the scan engine yet\n");
-        rc = 1;
-    }
-
+    
     proxy_shutdown();
     curl_http_cleanup();
     return rc;

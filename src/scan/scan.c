@@ -25,9 +25,9 @@
 #include "../ghostquery/sql/sql.h"
 #include "../ghostquery/openredirect/oprt.h"
 
-#define GOBUSTER_WORDLIST "/usr/share/seclists/Discovery/Web-Content/common.txt"
 
-/* Safety cap: how many gobuster results get deep-scanned per host. */
+
+
 #define MAX_SCAN_URLS 200
 
 /* ---------- small C helpers (replace shell pipes/redirection) ---------- */
@@ -201,7 +201,6 @@ static void url_to_host(const char *url, char *out, size_t outsz)
         *q = (char)tolower((unsigned char)*q);
 }
 
-/* scheme://host[:port] — the prefix gobuster relative paths resolve against. */
 static void url_root(const char *url, char *out, size_t outsz) {
     const char *p = strstr(url, "://");
     const char *h = p ? p + 3 : url;
@@ -260,38 +259,6 @@ static int is_asset_url(const char *url) {
     return 0;
 }
 
-/* Parse one gobuster output line into an absolute URL.
- * Handles both formats:
- *   http://host/admin            (Status: 301) [Size: 0]
- *   /admin                        (Status: 200) [Size: 1234]
- * 404s are dropped. */
-static int parse_gobuster_line(const char *line, const char *root,
-                               char *out, size_t outsz) {
-    while (*line == ' ' || *line == '\t')
-        line++;
-    if (!*line || *line == '#')
-        return 0;
-    if (strstr(line, "(Status: 404)"))
-        return 0;
-
-    size_t tok = strcspn(line, " \t");
-    if (tok == 0 || tok >= 2048)
-        return 0;
-
-    char target[buf_xxlarge];
-    memcpy(target, line, tok);
-    target[tok] = '\0';
-
-    int n;
-    if (!strncmp(target, "http://", 7) || !strncmp(target, "https://", 8))
-        n = snprintf(out, outsz, "%s", target);
-    else if (target[0] == '/')
-        n = snprintf(out, outsz, "%s%s", root, target);
-    else
-        return 0;
-
-    return (n > 0 && (size_t)n < outsz);
-}
 
 /* ---------- environment-host filter ---------- */
 
@@ -360,19 +327,20 @@ void subdomain() {
 
 /* One URL through ghostquery -> glassworm -> headers.
  * Everything this URL produces lands in `urldir` and nowhere else. */
-static void scan_url(const char *url, const char *urldir) {
+static void scan_url(char *url, char *urldir, char *hostdir) {
     if (ensure_path(urldir) != 0) {
         fprintf(stderr, "[!] cannot create %s: %s\n", urldir, strerror(errno));
         return;
     }
 
-    printf("  [url] %s\n", url);
+    printf("[xss] Url: %s\n", url);
 
-    nuclei_run(url, (char *)urldir);         /* ghostquery: nuclei pass     */
-    sql_run(url, (char *)urldir);            /* ghostquery: sqlmap pass     */
-    openredirect_run(url, (char *)urldir);   /* ghostquery: open redirects  */
-    if (g.xss)
-        xss_run(url, (char *)urldir, (char *)urldir); /* ghostquery: XSS     */
+    sql_run(url, urldir);            /* ghostquery: sqlmap pass     */
+    openredirect_run(url, urldir);   /* ghostquery: open redirects  */
+    if (g.xss) {
+        xss_run(url, urldir, hostdir); /* ghostquery: XSS     */
+        nuclei_run(url, urldir);         /* ghostquery: nuclei pass     */
+    }
 
     glassworm_run(url, urldir);              /* glassworm: CSRF + GraphQL   */
     header(url, urldir);                     /* security headers            */
@@ -380,7 +348,7 @@ static void scan_url(const char *url, const char *urldir) {
 
 /* ---------- per-host scan ---------- */
 
-static void scan_one_host(const char *base_url, const char *hostdir) {
+static void scan_one_host(char *base_url, char *hostdir) {
     printf("[*] scanning host %s\n", base_url);
 
     /* 1. Reconix: fingerprint the host, write to hostdir/reconix.txt */
@@ -390,7 +358,7 @@ static void scan_one_host(const char *base_url, const char *hostdir) {
     printf("[*] Creating directory for %s\n", base_url);
     char rootdir[buf_xxxlarge];
     snprintf(rootdir, sizeof(rootdir), "%s/root", hostdir);
-    scan_url(base_url, rootdir);
+    scan_url(base_url, rootdir, hostdir);
 
     /* 3. Loop: every Reconix URL gets its own folder + scan results. */
     printf("[*] scanning Reconix URLs for %s\n", base_url);
@@ -437,7 +405,7 @@ static void scan_one_host(const char *base_url, const char *hostdir) {
 
         char urldir[buf_xxxlarge];
         snprintf(urldir, sizeof(urldir), "%s/url_%s", hostdir, slug);
-        scan_url(url, urldir);
+        scan_url(url, urldir, hostdir);
 
         count++;
         if (count >= MAX_SCAN_URLS) {
@@ -453,16 +421,15 @@ static void scan_one_host(const char *base_url, const char *hostdir) {
 /* ---------- live.txt driver ---------- */
 
 void scanning(char *target_url) {
-    /* --scan-url mode: no gobuster, no subdomain folders. The single URL's
-     * ghostquery / glassworm / headers results go straight into g.dir. */
+    
     if (g.urlscan && !g.sitescan) {
-        const char *url = target_url ? target_url : g.target;
+        char *url = target_url ? target_url : g.target;
         if (!url || !url[0]) {
             fprintf(stderr, "[-] scanning: no URL for --scan-url mode\n");
             return;
         }
         printf("[*] URL scan mode — results written directly to %s\n", g.dir);
-        scan_url(url, g.dir);
+        scan_url(url, g.dir, g.dir);
         return;
     }
 
@@ -545,24 +512,22 @@ void scanning(char *target_url) {
 /* Writes <dir>/vuln.txt summarizing the tool outputs in that directory.
  * Returns the finding count (or -1 if the dir has nothing to analyze). */
 static int analyze_dir(const char *dirpath) {
-    char nuclei[buf_xxlarge], gobuster[buf_xxlarge], xss[buf_xxlarge], glassworm[buf_xxlarge];
+    char nuclei[buf_xxlarge], xss[buf_xxlarge], glassworm[buf_xxlarge];
     char headers[buf_xxlarge], wpscan[buf_xxlarge], vuln[buf_xxlarge];
 
     snprintf(nuclei,    sizeof(nuclei),    "%s/nuclei.txt",    dirpath);
-    snprintf(gobuster,  sizeof(gobuster),  "%s/gobuster.txt",  dirpath);
     snprintf(xss,       sizeof(xss),       "%s/xss.txt",       dirpath);
     snprintf(glassworm, sizeof(glassworm), "%s/glassworm.txt", dirpath);
     snprintf(headers,   sizeof(headers),   "%s/headers.txt",   dirpath);
     snprintf(wpscan,    sizeof(wpscan),    "%s/wpscan.txt",    dirpath);
     snprintf(vuln,      sizeof(vuln),      "%s/vuln.txt",      dirpath);
 
-    /* URL folders contain nuclei/xss/etc; host folders contain gobuster.
-     * A directory with none of these isn't ours — skip it. */
+    
     struct stat st;
     int relevant = 0;
     if (stat(nuclei, &st) == 0 || stat(xss, &st) == 0 ||
         stat(glassworm, &st) == 0 || stat(headers, &st) == 0 ||
-        stat(gobuster, &st) == 0 || stat(wpscan, &st) == 0)
+        stat(wpscan, &st) == 0)
         relevant = 1;
     if (!relevant)
         return -1;
@@ -637,24 +602,6 @@ static int analyze_dir(const char *dirpath) {
         fclose(fp);
     }
 
-    /* gobuster is aggregated into the HOST folder's vuln.txt so the raw
-     * path list is visible at the subdomain level. */
-    fp = fopen(gobuster, "r");
-    if (fp) {
-        while (fgets(line, sizeof(line), fp)) {
-            if (strstr(line, "Status: 2") ||   /* 2xx */
-                strstr(line, "Status: 301") ||
-                strstr(line, "Status: 302") ||
-                strstr(line, "Status: 307") ||
-                strstr(line, "Status: 401") ||
-                strstr(line, "Status: 403"))
-            {
-                fprintf(out, "[GOBUSTER] %s", line);
-                findings++;
-            }
-        }
-        fclose(fp);
-    }
 
     fclose(out);
     return findings;
@@ -678,7 +625,7 @@ void analyze(void) {
         char hostdir[2400];
         snprintf(hostdir, sizeof(hostdir), "%s/%s", g.dir, entry->d_name);
 
-        /* host folder: gobuster (+ wpscan) summary */
+    
         int n = analyze_dir(hostdir);
         if (n >= 0)
             printf("[+] %-35s %3d findings\n", entry->d_name, n);

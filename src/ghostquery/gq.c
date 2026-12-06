@@ -25,27 +25,19 @@
  * ghostquery_full — the full ghostquery chain for one URL
  * ============================================================================ */
 
-int ghostquery_full(char *url, char *path, char *report_dir) {
+int ghostquery_full(char *url, char *path, char *hostdir) {
     if (!url || !path) {
         fprintf(stderr, "ghostquery_full: invalid arguments\n");
         return 1;
     }
-    if (!report_dir) report_dir = path;
-
+    
     printf("[ghostquery_full] Starting on %s\n", url);
 
-    xss_run(url, path, report_dir);
+    xss_run(url, path, hostdir);
     nuclei_run(url, path);
     sql_run(url, path);
     openredirect_run(url, path);
 
     printf("[ghostquery_full] Done on %s\n", url);
     return 0;
-}
-
-void *ghostquery_run(void *arg) {
-    ghostquery_t *gq_args = (ghostquery_t *)arg;
-    if (!gq_args) return NULL;
-    ghostquery_full(gq_args->url, gq_args->path, gq_args->report_dir);
-    return NULL;
 }

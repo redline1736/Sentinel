@@ -49,6 +49,7 @@ Sentinel/
 │   ├── http/http.c                         # HTTP client layer (libcurl)
 │   ├── headers/hdr.c                       # HTTP header analysis helpers
 │   ├── recon/info.c                        # Target reconnaissance helpers
+|   ├── Reconix/reconix.c                   # Url enumation and finding Paths
 │   ├── util/util.c                         # libcurl wrapper, file I/O, string helpers
 │   ├── chrome/chrome.c                     # Headless Chromium XSS verification (CDP)
 │   ├── deepblue/deepblue.c                 # Exploit module dispatcher, CVE routing
@@ -141,7 +142,6 @@ Every invocation writes its results into `<outdir>` (created automatically).
 | `--csrf-only` | `<url>` | CSRF detection only |
 | `--xxe-only` | `<url>` | XXE detection only |
 | `--url` | `<url>` | Alias of `--scan-url` |
-| `--gobuster` | `<dir>` | Gobuster-result ingestion (not yet wired to the scan engine) |
 
 ### Flags
 
@@ -231,9 +231,6 @@ and checks for subdomain takeover.
 | --- | --- | --- |
 | **Subfinder** | Passive | Aggregates from 30+ OSINT sources |
 | **Assetfinder** | Passive | OSINT-based subdomain discovery |
-| **WaybackURLs / Gau** | Passive | Historical URLs from Wayback, CommonCrawl, URLScan |
-| **Gobuster (DNS)** | Active | DNS brute-force using SecLists |
-| **Gobuster (dir)** | Active | Directory/file brute-force on discovered hosts |
 | **Subjack / Subzy** | Validation | Subdomain takeover detection |
 | **Httpx** | Validation | Live-host probing, status codes, titles, tech stack |
 
@@ -274,7 +271,7 @@ PostgreSQL, MSSQL, Oracle, and SQLite.
 - C engine generates and injects multi-encoding payloads (raw, HTML entities,
   single/double URL-encoding, Base64 `eval(atob())`, JS hex/unicode escapes,
   mixed case, null-byte/tab/newline injection)
-- `ghostquery/xss/main.py` handles route discovery (gobuster), payload delivery,
+- `ghostquery/xss/main.py` handles route discovery (Reconix), payload delivery,
   and response analysis
 - `custom.txt` + `new.txt` hold curated payloads for WAF bypass and edge cases
 

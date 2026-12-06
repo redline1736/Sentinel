@@ -7,14 +7,12 @@
 # on a fresh Ubuntu 24.04 host (or CI runner) with sudo available.
 #
 # Usage:
-#   ./sentinel-ci.sh
+#   ./setup.sh
 #
 # Environment overrides:
 #   GO_VERSION  (default 1.24.2)
-#   GOPATH      (default $PWD/go)
-#   GOBIN       (default $GOPATH/bin)  -- workflow uses /usr/local/bin, but
-#                                        that requires root; $GOPATH/bin is
-#                                        the safest local default.
+#   GOPATH      (default /usr/go)
+#   GOBIN       (default /usr/go/bin)
 #   SECLISTS    (default /usr/share/seclists)
 #   CHROME_BIN  (default /usr/bin/chromium)
 #
@@ -24,14 +22,14 @@ set -euo pipefail
 # Configuration
 # ---------------------------------------------------------------------------
 GO_VERSION="${GO_VERSION:-1.24.2}"
-GOPATH="${GOPATH:-$PWD/go}"
-GOBIN="${GOBIN:-$GOPATH/bin}"
+GOPATH="${GOPATH:-/usr/go}"
+GOBIN="${GOBIN:-/usr/go/bin}"
 SECLISTS="${SECLISTS:-/usr/share/seclists}"
 CHROME_BIN="${CHROME_BIN:-/usr/bin/chromium}"
 DEBIAN_FRONTEND="${DEBIAN_FRONTEND:-noninteractive}"
 
 export GO_VERSION GOPATH GOBIN SECLISTS CHROME_BIN DEBIAN_FRONTEND
-export PATH="$GOPATH/bin:$GOBIN:/usr/local/go/bin:$PATH"
+export PATH="/usr/local/go/bin:$GOBIN:$PATH"
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$REPO_ROOT"
@@ -117,10 +115,32 @@ build_sentinel() {
 }
 
 # ---------------------------------------------------------------------------
+# Go tool bin directory + bashrc PATH entry
+# ---------------------------------------------------------------------------
+ensure_gobin_path() {
+  log "Setting up $GOBIN and bashrc PATH entry"
+  $SUDO mkdir -p "$GOBIN"
+  # Make it writable by the invoking user so `go install` works without sudo.
+  if [ -n "$SUDO" ]; then
+    $SUDO chown -R "$(id -u):$(id -g)" "$GOPATH"
+  fi
+  if ! grep -qs 'GOBIN' "$HOME/.bashrc"; then
+    {
+      echo ''
+      echo '# Sentinel Go tool binaries'
+      echo "export GOBIN=\"$GOBIN\""
+      echo "export GOPATH=\"$GOPATH\""
+      echo 'export PATH="$GOBIN:$PATH"'
+    } >> "$HOME/.bashrc"
+    log "Added GOBIN/GOPATH PATH entry to ~/.bashrc (source it or re-login)"
+  fi
+}
+
+# ---------------------------------------------------------------------------
 # Test-job setup
 # ---------------------------------------------------------------------------
 install_go_tools() {
-  log "Installing Go tools (subfinder, assetfinder, httpx, nuclei, dalfox, subzy, subjack, gobuster)"
+  log "Installing Go tools into $GOBIN (subfinder, assetfinder, httpx, nuclei, dalfox, subzy, subjack, gobuster)"
   mkdir -p "$GOBIN"
   go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest
   go install github.com/tomnomnom/assetfinder@latest
@@ -175,7 +195,6 @@ setup_seclists() {
   echo "greet" | $SUDO tee -a "${SECLISTS}/Discovery/Web-Content/common.txt" >/dev/null
 }
 
-
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
@@ -184,6 +203,7 @@ main() {
 
   install_system_packages
   setup_go
+  ensure_gobin_path
   build_sentinel
 
   install_go_tools
@@ -192,7 +212,7 @@ main() {
   setup_xsstrike
   setup_seclists
 
-
+  log "Setup complete. Run 'source ~/.bashrc' so /usr/go/bin tools are on PATH."
 }
 
 main "$@"

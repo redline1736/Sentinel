@@ -20,8 +20,8 @@ struct thread_data {
 
 static void *enumerate(void *arg) {
     struct thread_data *td = (struct thread_data *)arg;
-    request r = {0};
     for (int i = 0; i < td->count; i++) {
+        request r = {0};
         char url[buf_xxlarge];
         snprintf(url, sizeof(url), "%s/%s", td->target_url, td->words[i]);
         int status = http_send_get(&r, url);
@@ -34,6 +34,7 @@ static void *enumerate(void *arg) {
         sleep_ms(100);  /* avoid overwhelming the target */
         request_free(&r);
     }
+    
     return NULL;
 }
 
@@ -48,7 +49,7 @@ int reconix_run(char *target_url, char *hostdir) {
     snprintf(path, sizeof(path), "%s/reconix.txt", hostdir);
 
     /* Load whole wordlist first */
-    static char words[MAX_LINES][buf_medium];
+    char words[MAX_LINES][buf_medium];
     int total = 0;
     char line[buf_medium];
     while (total < MAX_LINES && fgets(line, sizeof(line), fp)) {

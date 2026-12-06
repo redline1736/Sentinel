@@ -571,38 +571,15 @@ void xss_custom(char *url, char *path) {
 /* ============================================================================
  * Mirror findings into report_dir
  * ============================================================================ */
-
-static void mirror_xss_findings(const char *path, const char *report_dir) {
-    char src[buf_xxxlarge], dst[buf_xxxlarge];
-
-    snprintf(src, sizeof(src), "%s/xss.txt", path);
-    snprintf(dst, sizeof(dst), "%s/xss.txt", report_dir);
-    if (!strcmp(src, dst)) return;
-
-    FILE *in = fopen(src, "r");
-    if (!in) return;
-
-    FILE *out = fopen(dst, "a");
-    if (!out) { fclose(in); return; }
-
-    char buf[buf_xxxlarge];
-    while (fgets(buf, sizeof(buf), in))
-        fputs(buf, out);
-
-    fclose(in);
-    fclose(out);
-}
-
 int file_exists(const char *filename) {
     return access(filename, F_OK) == 0;
 }
 
-int xss_run(char *url, char *path, char *report_dir) {
+int xss_run(char *url, char *path, char *hostdir) {
     if (!url || !path) {
         fprintf(stderr, "xss_run: invalid arguments\n");
         return 1;
     }
-    if (!report_dir) report_dir = path;
 
     printf("[xss_run] Finding reflecting parameters...\n");
     if (find_param_reflecting(url, path) != 0)
@@ -611,9 +588,20 @@ int xss_run(char *url, char *path, char *report_dir) {
     printf("[xss_run] Running custom payload scan...\n");
     xss_custom(url, path);
 
-    printf("[xss_run] Mirroring findings into %s/xss.txt\n", report_dir);
-    mirror_xss_findings(path, report_dir);
-
+    if (g.sitescan) {
+        char reconix_path[buf_xxlarge];
+        snprintf(reconix_path, sizeof(reconix_path), "%s/reconix.txt", hostdir);
+        char *sf_args[] = {"/usr/bin/sentinel/ghostquery/xss/xss.py", "target", url,
+                           "output_dir", path, "--reconix", reconix_path, NULL};
+        int rc = run_tool(sf_args);
+        if (rc != 0) printf("[!] xss.py failed with code %d\n", rc);
+    } else if (g.urlscan && !g.sitescan) {
+        /* no sitescan -> no reconix.txt; let xss.py scan the raw target URL */
+        char *sf_args[] = {"/usr/bin/sentinel/ghostquery/xss/xss.py", "target", url,
+                           "output_dir", path, NULL};
+        int rc = run_tool(sf_args);
+        if (rc != 0) printf("[!] xss.py failed with code %d\n", rc);
+    }
     printf("[xss_run] XSS scanning complete.\n");
     return 0;
 }
@@ -707,13 +695,18 @@ int nuclei_run(char *url, char *path) {
         "-l", targets_path,
         "-o", nuclei_out,
         "-silent",
-        "-tags", "xss,sqli,ssrf,lfi,rce,redirect,injection,open-redirect",
-        "-severity", "critical,high,medium,low",
+        "-tags", "xss,sqli,ssrf,lfi,rce,redirect,injection,open-redirect,cve,exposure,token,misconfig,graphql",
+        "-severity", "critical,high,medium,low,info",
         "-type", "http",
         "-etags", "dos,intrusive",
         "-c", "50",
+        "-rl", "150",                  /* rate limit: requests/sec, be kind to the target */
+        "-bs", "25",                   /* bulk size for host-level templates */
         "-timeout", "5",
         "-retries", "1",
+        "-max-host-error", "10",       /* skip host after 10 consecutive errors */
+        "-stats",                      /* progress stats */
+        "-ni",                         /* disable info-generating non-template errors (less noise) */
         "-dast",
         NULL
     };
