@@ -327,7 +327,7 @@ void subdomain() {
 
 /* One URL through ghostquery -> glassworm -> headers.
  * Everything this URL produces lands in `urldir` and nowhere else. */
-static void scan_url(const char *url, const char *urldir, const char *hostdir) {
+static void scan_url(char *url, char *urldir, char *hostdir) {
     if (ensure_path(urldir) != 0) {
         fprintf(stderr, "[!] cannot create %s: %s\n", urldir, strerror(errno));
         return;
@@ -335,11 +335,11 @@ static void scan_url(const char *url, const char *urldir, const char *hostdir) {
 
     printf("[xss] Url: %s\n", url);
 
-    sql_run(url, (char *)urldir);            /* ghostquery: sqlmap pass     */
-    openredirect_run(url, (char *)urldir);   /* ghostquery: open redirects  */
+    sql_run(url, urldir);            /* ghostquery: sqlmap pass     */
+    openredirect_run(url, urldir);   /* ghostquery: open redirects  */
     if (g.xss) {
-        xss_run(url, (char *)urldir, (char *)urldir, (char *)hostdir); /* ghostquery: XSS     */
-        nuclei_run(url, (char *)urldir);         /* ghostquery: nuclei pass     */
+        xss_run(url, urldir, hostdir); /* ghostquery: XSS     */
+        nuclei_run(url, urldir);         /* ghostquery: nuclei pass     */
     }
 
     glassworm_run(url, urldir);              /* glassworm: CSRF + GraphQL   */
@@ -348,7 +348,7 @@ static void scan_url(const char *url, const char *urldir, const char *hostdir) {
 
 /* ---------- per-host scan ---------- */
 
-static void scan_one_host(const char *base_url, const char *hostdir) {
+static void scan_one_host(char *base_url, char *hostdir) {
     printf("[*] scanning host %s\n", base_url);
 
     /* 1. Reconix: fingerprint the host, write to hostdir/reconix.txt */
@@ -423,7 +423,7 @@ static void scan_one_host(const char *base_url, const char *hostdir) {
 void scanning(char *target_url) {
     
     if (g.urlscan && !g.sitescan) {
-        const char *url = target_url ? target_url : g.target;
+        char *url = target_url ? target_url : g.target;
         if (!url || !url[0]) {
             fprintf(stderr, "[-] scanning: no URL for --scan-url mode\n");
             return;

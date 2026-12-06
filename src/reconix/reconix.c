@@ -50,7 +50,7 @@ int reconix_run(char *target_url, char *hostdir) {
     snprintf(path, sizeof(path), "%s/reconix.txt", hostdir);
 
     /* Load whole wordlist first */
-    static char words[MAX_LINES][buf_medium];
+    char words[MAX_LINES][buf_medium];
     int total = 0;
     char line[buf_medium];
     while (total < MAX_LINES && fgets(line, sizeof(line), fp)) {
