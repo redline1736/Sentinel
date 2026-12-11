@@ -1,0 +1,9 @@
+file
+page
+path
+doc
+template
+include
+filename
+document
+templates

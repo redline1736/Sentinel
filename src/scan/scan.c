@@ -147,10 +147,10 @@ static void *wpscan_thread(void *arg) {
     printf("[+] Running wpscan on %s\n", host);
 
     /* wpscan output lives beside the host's results */
-    char outfile[buf_xxlarge];
+    char outfile[buf_xlarge];
     snprintf(outfile, sizeof(outfile), "%s/%s/wpscan.txt", g.dir, host);
 
-    char url[buf_xxlarge];
+    char url[buf_xlarge];
     snprintf(url, sizeof(url), "https://%s", host);
 
     char *wpscan_args[] = {"wpscan", "--url", url, "--output", outfile, NULL};
@@ -295,7 +295,7 @@ void subdomain() {
     dedupe_file(subfile);
 
     /* Health check: httpx – no built-in output; capture stdout */
-    char live[buf_xxlarge];
+    char live[buf_xlarge];
     snprintf(live, sizeof(live), "%s/live.txt", g.dir);
     char *hx_args[] = {"httpx", "-silent", "-l", subfile, NULL};
     rc = run_tool_out(hx_args, live, false);
@@ -304,7 +304,7 @@ void subdomain() {
     dedupe_file(live);
 
     /* Takeover checks: subzy – no built-in output (writes to stdout) */
-    char subzy_out[buf_xxlarge], subjack_out[buf_xxlarge];
+    char subzy_out[buf_xlarge], subjack_out[buf_xlarge];
     snprintf(subzy_out,  sizeof(subzy_out),  "%s/subzy.txt",    g.dir);
     snprintf(subjack_out, sizeof(subjack_out), "%s/subjack.txt", g.dir);
 
@@ -342,7 +342,7 @@ static void scan_url(char *url, char *urldir, char *hostdir) {
         nuclei_run(url, urldir);         /* ghostquery: nuclei pass     */
     }
 
-    glassworm_run(url, urldir);              /* glassworm: CSRF + GraphQL   */
+    glassworm_run(url, urldir);              /* glassworm: CSRF + XXE   */
     header(url, urldir);                     /* security headers            */
 }
 
@@ -688,7 +688,7 @@ int run(char *url) {
 
     scanning(url);
 
-    char live[buf_xxlarge];
+    char live[buf_xlarge];
     snprintf(live, sizeof(live), "%s/live.txt", g.dir);
     struct stat lst;
     if (stat(live, &lst) == 0)
@@ -696,7 +696,7 @@ int run(char *url) {
 
     int rc = 0;
 
-    pthread_t threads[256];
+    pthread_t threads[buf_medium];
     int thread_cap = (int)(sizeof(threads) / sizeof(threads[0]));
     int thread_count = 0;
 

@@ -21,7 +21,7 @@
 
 struct global {
     char domain[buf_large];
-    char dir[buf_xlarge];
+    char dir[buf_large];
     bool full;
     bool fast;         /* true: --fast-scan mode (skip some steps in the pipeline) */
     bool xss;
